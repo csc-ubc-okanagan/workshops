@@ -229,7 +229,7 @@ threeTable
 3        smooth      8.566    0.683      1.870  828.669
 ```
 
-![](../assets/images/glms-and-gams/3-three-fits.png)
+![](../assets/images/gam-glm-series-plots/3-three-fits.png)
 
 The straight line has one slope for a relationship that reverses. The quadratic can turn once and must do so symmetrically, so it has difficulty with the peak and misses the tail behaviour. 
 
@@ -262,13 +262,13 @@ round(coef(basisFit), 3)
       -0.290       -0.747        9.390        9.958        2.012        4.709        2.145       -0.437        0.867 
 ```
 
-![](../assets/images/glms-and-gams/3-basis.png)
+![](../assets/images/gam-glm-series-plots/3-basis.png)
 
 The left panel is the eight basis functions. Each is a bump that is nonzero over part of the range of `x` and flat everywhere else, which is what makes the fit local. The right panel is the same eight functions, each multiplied by its estimated coefficient, so some point up, some point down, and some are nearly flattened.
 
 Add them up and you have the curve.
 
-![](../assets/images/glms-and-gams/3-basis-sum.png)
+![](../assets/images/gam-glm-series-plots/3-basis-sum.png)
 
 That is a smooth. No shape was specified. The eight weights were estimated by ordinary least squares, the same as any other linear model, and the curve is what their sum happens to look like.
 
@@ -295,7 +295,7 @@ round(do.call(rbind, lapply(degreesOfFreedom, function(d) {
 4 40      1.865 854.900                        0.622
 ```
 
-![](../assets/images/glms-and-gams/3-df-choice.png)
+![](../assets/images/gam-glm-series-plots/3-df-choice.png)
 
 Read the last column of that table against the panels below it. Four basis functions cannot reach the peak. Forty seems to overfit and captures a lot of the noise, and the error against the true function increases even though the residual standard deviation keeps falling.
 
@@ -359,7 +359,7 @@ round(do.call(rbind, lapply(multipliers, function(m) {
 5 8.3297    1.6654                       3.5209
 ```
 
-![](../assets/images/glms-and-gams/3-penalty.png)
+![](../assets/images/gam-glm-series-plots/3-penalty.png)
 
 One basis, five penalties, five fits that run from most to least flexible. The middle panel is the one REML picked without being told the truth.
 
@@ -391,7 +391,7 @@ REML43 4445.321 1.0022  507.2801
 REML44 8329.720 1.0012  507.2987
 ```
 
-![](../assets/images/glms-and-gams/3-lambda-path.png)
+![](../assets/images/gam-glm-series-plots/3-lambda-path.png)
 
 From the left panel, we see that effective degrees of freedom fall continuously from the basis dimension down toward 1 as the penalty grows. Flexibility is not a count of parameters; rather, it is a position on that curve, and $\lambda$ sets it.
 
@@ -429,7 +429,7 @@ round(do.call(rbind, lapply(basisSizes, function(kk) {
 4 40    9.1688 0.0707 829.1093                       0.1260
 ```
 
-![](../assets/images/glms-and-gams/3-k.png)
+![](../assets/images/gam-glm-series-plots/3-k.png)
 
 Compare this figure with the unpenalized one. There, `df = 40` was overfitting. Here, `k = 40` produces the same curve as `k = 20`, because $\lambda$ grew to compensate. The estimated edf settles at a value the data supports and stops.
 
@@ -543,7 +543,7 @@ Part 2 of this series left this model with a dispersion of 2.874 and we called t
 
 Check the shape before reaching for a quasi-Poisson or a negative binomial. Fixing the variance model when the mean model is incorrectly specified may hide the problem behind a wider interval.
 
-![](../assets/images/glms-and-gams/3-quakes-compare.png)
+![](../assets/images/gam-glm-series-plots/3-quakes-compare.png)
 
 ## What the Smooths Look Like {#smooth-shapes}
 
@@ -579,7 +579,7 @@ smoothShapes[c(1, 100, 200, 201, 300, 400), ]
 1.1991 680.00000  0.256751411  0.1506646  0.36283823 s(depth)
 ```
 
-![](../assets/images/glms-and-gams/3-quakes-smooths.png)
+![](../assets/images/gam-glm-series-plots/3-quakes-smooths.png)
 
 Three things about reading these panels.
 
@@ -619,7 +619,7 @@ basisTable
 3    ps 5.8135   6.5952 7814.745 2608.769
 ```
 
-![](../assets/images/glms-and-gams/3-bases.png)
+![](../assets/images/gam-glm-series-plots/3-bases.png)
 
 Three bases, three separate fits, and one visible curve. The penalty is doing most of the work. Choose `"cr"` when the dataset is large enough that speed matters, `"cc"` when the variable wraps around, and otherwise you can try leaving the default as is.
 
@@ -731,7 +731,7 @@ selectTable
 3 s(noise)      3.0260      2.2314         0.0635         0.0279
 ```
 
-![](../assets/images/glms-and-gams/3-shrinkage.png)
+![](../assets/images/gam-glm-series-plots/3-shrinkage.png)
 
 `noise` is a column of random numbers with no relationship to anything. Under the ordinary penalty its edf cannot reach zero, so a small amount of curve survives. Under `select = TRUE` the term is free to disappear, and it does.
 
@@ -763,7 +763,7 @@ s(depth) 9.00 7.85    1.04   0.905
 Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 ```
 
-![](../assets/images/glms-and-gams/3-gam-check.png)
+![](../assets/images/gam-glm-series-plots/3-gam-check.png)
 
 The k-index is interesting. It asks whether there is pattern left in the residuals at a finer scale than the fitted smooth can follow. If there is, the basis may have been too small and the curve was not allowed to go where the data wanted.
 

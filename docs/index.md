@@ -528,6 +528,7 @@ html { scroll-behavior: smooth; }
           <span class="ws-item-title">Part 3: Intro to Generalized Additive Models</span>
           <div class="ws-controls">
             <details class="ws-desc"><summary>Description</summary><div class="ws-desc-body">Generalized additive models allow relationships to bend when a straight line is too restrictive. Participants will learn how smooth terms are constructed and controlled, fit additive models in R, and compare linear and nonlinear representations of the same relationship without having to specify its shape in advance.</div></details>
+            <span class="ws-links"><a href="GAM-GLM-Series/glm-gam-part-3.html">workshop page</a></span>
           </div>
         </li>
         <li class="ws-item">

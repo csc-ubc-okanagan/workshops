@@ -235,7 +235,7 @@ round(data.frame(
 1.199 680.0000      0.2568     1.2927     35.7165
 ```
 
-![](../assets/images/glms-and-gams/4-three-scales.png)
+![](../assets/images/gam-glm-series-plots/4-three-scales.png)
 
 **The partial effect on the link scale.** This is what `plot.gam()` and `gratia::draw()` show.  It is centred at zero because of the sum-to-zero constraint introduced in Part 3, so the zero line means "an average earthquake" rather than "no stations". Use it to show the shape.
 
@@ -310,7 +310,7 @@ round(data.frame(
 10      1       6.375          0.298
 ```
 
-![](../assets/images/glms-and-gams/4-density.png)
+![](../assets/images/gam-glm-series-plots/4-density.png)
 
 Read the two columns of that table against each other. The band widens as the earthquakes thin out. 
 Part 1 of this series noted that few of these events exceed magnitude 6, and the band at the top of 
@@ -398,7 +398,7 @@ verdict fromDepth toDepth
 11 increasing     606.0   680.0
 ```
 
-![](../assets/images/glms-and-gams/4-derivative.png)
+![](../assets/images/gam-glm-series-plots/4-derivative.png)
 
 Where the interval sits clear of zero, the direction of the relationship is resolved 
 and you may describe it. Where the interval straddles zero, the curve may be rising, 
@@ -444,7 +444,7 @@ galleryTruths <- list(
   "four turns" = function(x) sin(4 * pi * x))
 ```
 
-![](../assets/images/glms-and-gams/4-edf-gallery.png)
+![](../assets/images/gam-glm-series-plots/4-edf-gallery.png)
 
 The pattern is worth memorizing, loosely. An edf near 1 is a line. Near 2 is one gentle bend. 
 Between 3 and 5 there are a couple of turns. Above about 6 the curve has real structure in it, 
@@ -511,7 +511,7 @@ round(c(depth = depthGrid$depth[140],
           487.0352             0.0820             0.0782             0.0177             0.0190 
 ```
 
-![](../assets/images/glms-and-gams/4-posterior-curves.png)
+![](../assets/images/gam-glm-series-plots/4-posterior-curves.png)
 
 The standard deviation of the draws at any depth reproduces the standard error there, 
 so nothing new has been invented. What is new is that each line is a curve the data would not rule out.
@@ -569,7 +569,7 @@ pointwiseMultiplier simultaneousMultiplier     meanPointwiseWidth  meanSimultane
              1.9600                 3.0697                 0.0789                 0.1235 
 ```
 
-![](../assets/images/glms-and-gams/4-simultaneous.png)
+![](../assets/images/gam-glm-series-plots/4-simultaneous.png)
 
 Which one to draw depends on the claim.
 
@@ -606,7 +606,7 @@ round(data.frame(
 1.199 680.0000       0.05413         0.06308 1.16539
 ```
 
-![](../assets/images/glms-and-gams/4-unconditional.png)
+![](../assets/images/gam-glm-series-plots/4-unconditional.png)
 
 The correction is usually modest. Ignoring it makes every band and every smooth p-value 
 slightly too confident. 
@@ -651,7 +651,7 @@ s(x)  3 2.965042 0.6143368       0
 s(x) 19 8.993058 1.068563  0.7775
 ```
 
-![](../assets/images/glms-and-gams/4-too-simple.png)
+![](../assets/images/gam-glm-series-plots/4-too-simple.png)
 
 The edf has run up against `k`, which means the penalty is not what is limiting the fit, 
 and the residuals still have pattern in them against the predictor. 
@@ -701,7 +701,7 @@ summaryTable
 3 curved 4.8907 0.0000               1.000             1.000
 ```
 
-![](../assets/images/glms-and-gams/4-simulation-edf.png)
+![](../assets/images/gam-glm-series-plots/4-simulation-edf.png)
 
 Three columns to read, and each answers a different question.
 
@@ -742,7 +742,7 @@ observationsRemoved  meanWidthInsideGap meanWidthOutsideGap worstErrorInsideGap
              54.000               3.603               1.736               2.032 
 ```
 
-![](../assets/images/glms-and-gams/4-gap.png)
+![](../assets/images/gam-glm-series-plots/4-gap.png)
 
 The curve crosses the empty strip because a smooth is one function and has to. What it does in there comes from the basis and the penalty rather than from evidence, and the only thing we can determine this by is the width of the band. 
 Compare the two width numbers in that table.

@@ -535,6 +535,7 @@ html { scroll-behavior: smooth; }
           <span class="ws-item-title">Part 4: Interpreting Generalized Additive Models</span>
           <div class="ws-controls">
             <details class="ws-desc"><summary>Description</summary><div class="ws-desc-body">The flexibility of an additive model is useful only if its fitted effects are interpreted carefully. This session focuses on visualizing smooth terms, understanding their uncertainty and effective degrees of freedom, and describing nonlinear relationships in clear language. Participants will also use diagnostics to identify models that are too simple, unnecessarily complex, or poorly supported by the data.</div></details>
+            <span class="ws-links"><a href="GAM-GLM-Series/glm-gam-part-4.html">workshop page</a></span>
           </div>
         </li>
         <li class="ws-item">

@@ -542,6 +542,7 @@ html { scroll-behavior: smooth; }
           <span class="ws-item-title">Part 5: Predicting from GLMs and GAMs</span>
           <div class="ws-controls">
             <details class="ws-desc"><summary>Description</summary><div class="ws-desc-body">Predictions from generalized models depend on the outcome distribution, the link function, and the scale on which results are reported. Participants will generate predictions and uncertainty intervals from GLMs and GAMs, evaluate performance on new data, and choose measures suited to continuous, binary, or count outcomes.</div></details>
+            <span class="ws-links"><a href="GAM-GLM-Series/glm-gam-part-5.html">workshop page</a></span>
           </div>
         </li>
         <li class="ws-item">

@@ -288,7 +288,7 @@ round(data.frame(
 4 21.000  5.2066              0.0680              0.0680                 11.9950                 12.8389
 ```
 
-![](../assets/images/glms-and-gams/5-prediction-scales.png)
+![](../assets/images/gam-glm-series-plots/5-prediction-scales.png)
 
 Compare the two pairs of distance columns. 
 On the link scale the interval is symmetric by construction, 
@@ -398,7 +398,7 @@ meanIntervalCoverage   predictionIntervalCoverage       target
               0.4187                       0.9221       0.9500 
 ```
 
-![](../assets/images/glms-and-gams/5-ci-vs-pi.png)
+![](../assets/images/gam-glm-series-plots/5-ci-vs-pi.png)
 
 Read the two coverage numbers against 0.95.
 
@@ -427,7 +427,7 @@ round(c(fittedMean = unname(predict(chickGam, atDay, type = "response")),
      195.36      195.78       40.41      125.46      281.15 
 ```
 
-![](../assets/images/glms-and-gams/5-simulation-pi.png)
+![](../assets/images/gam-glm-series-plots/5-simulation-pi.png)
 
 Four thousand chicks that day 16 on diet 3 could have produced. The histogram is right-skewed because the Gamma family is, so the interval is not centred on the fitted mean, and no formula had to be derived to find that out.
 
@@ -466,7 +466,7 @@ data.frame(
 600    4      373.0674      265.4003            238.5556
 ```
 
-![](../assets/images/glms-and-gams/5-extrapolation.png)
+![](../assets/images/gam-glm-series-plots/5-extrapolation.png)
 
 Both models saw only the white region and both were asked about the grey one. The GLM extrapolates the way a straight line on the log scale has to. 
 The GAM extrapolates according to whatever its basis does at the boundary,
@@ -568,7 +568,7 @@ splitSummary
 2   By row  35.404  34.397 22.155 21.035
 ```
 
-![](../assets/images/glms-and-gams/5-split-leak.png)
+![](../assets/images/gam-glm-series-plots/5-split-leak.png)
 
 The spread also changes. Holding out entire chicks means the test set is 15 individual chicks
 rather than 173 weighings, so the estimate is noisier. 
@@ -611,7 +611,7 @@ gam       30.1576 18.5951              0.8052
 nullModel 68.3373 55.9376              0.0000
 ```
 
-![](../assets/images/glms-and-gams/5-chick-fits.png)
+![](../assets/images/gam-glm-series-plots/5-chick-fits.png)
 
 Three measures you can report
 
@@ -754,7 +754,7 @@ round(calibrationTable(glmProbability, testOutcome), 4)
 (0.782,0.997]       0.8802   0.8333 42
 ```
 
-![](../assets/images/glms-and-gams/5-binary-roc-calibration.png)
+![](../assets/images/gam-glm-series-plots/5-binary-roc-calibration.png)
 
 Part 1 of this series built a calibration plot on the data the model was fitted to. 
 On a test set it is has a bit more meaning for diagnostics. 
@@ -800,7 +800,7 @@ round(c(bestAccuracyAt = thresholds$threshold[which.max(thresholds$accuracy)],
                  0.7169                  0.6055                  0.9174 
 ```
 
-![](../assets/images/glms-and-gams/5-threshold.png)
+![](../assets/images/gam-glm-series-plots/5-threshold.png)
 
 The threshold that minimizes cost sits below 0.5, and moving to it increases sensitivity 
 at the cost of reducing specificity. Compare the last two numbers in that output above to see the tradeoff.
@@ -874,7 +874,7 @@ countScores
 3 Negative binomial GAM 9.1602 6.9810   3.5243
 ```
 
-![](../assets/images/glms-and-gams/5-count-eval.png)
+![](../assets/images/gam-glm-series-plots/5-count-eval.png)
 
 The point of putting RMSE next to the log score is that they can disagree, and when they do it is informative. 
 RMSE and MAE look only at the fitted mean, so a Poisson and a negative binomial with the same mean 
@@ -910,7 +910,7 @@ coverageTable
 3 Negative binomial GAM   0.9500     31.0000
 ```
 
-![](../assets/images/glms-and-gams/5-count-coverage.png)
+![](../assets/images/gam-glm-series-plots/5-count-coverage.png)
 
 Compare each coverage against 0.95 and the widths against each other. 
 A 95 percent interval that contains far fewer than 95 percent of the held-out counts is not conservative

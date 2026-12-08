@@ -549,6 +549,7 @@ html { scroll-behavior: smooth; }
           <span class="ws-item-title">Part 6: Generalized Linear Mixed Effects Models</span>
           <div class="ws-controls">
             <details class="ws-desc"><summary>Description</summary><div class="ws-desc-body">Binary, count, and other non-normal outcomes often arise from grouped, repeated, or multilevel data. Generalized linear mixed-effects models combine the flexibility of a generalized linear model with random effects that account for this dependence. Participants will fit these models in R, interpret fixed and random effects, and examine how the data structure influences model specification.</div></details>
+            <span class="ws-links"><a href="GAM-GLM-Series/glm-gam-part-6.html">workshop page</a></span>
           </div>
         </li>
       </ul>

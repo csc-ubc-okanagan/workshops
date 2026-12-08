@@ -224,7 +224,7 @@ chicksWhollyAboveOrBelowZero
                       8.0000 
 ```
 
-![](../assets/images/glms-and-gams/6-dependence.png)
+![](../assets/images/gam-glm-series-plots/6-dependence.png)
 
 The `chicksWhollyAboveOrBelowZero' deserves some thought. 
 If the residuals were independent noise, a chick with twelve weighings 
@@ -357,14 +357,14 @@ round(pullTable, 4)
 6        12         0.1505       0.1563       0.0251     45
 ```
 
-![](../assets/images/glms-and-gams/6-shrinkage.png)
+![](../assets/images/gam-glm-series-plots/6-shrinkage.png)
 
 In the plot above, each point represents a chick, 
 its size is the number of times it was weighed, 
 and the dashed line is where the two approaches would agree. 
 Read the `pulledToward` column against the `weighings` column to see the pattern numerically.
 
-![](../assets/images/glms-and-gams/6-pooling.png)
+![](../assets/images/gam-glm-series-plots/6-pooling.png)
 
 Nine chicks, chosen as the three with the fewest weighings (first row), 
 three in the middle (second row), and the three with the most (third row). 
@@ -399,7 +399,7 @@ Diet3             Diet3         0.2333   0.0230          0.2553    0.0626  2.716
 Diet4             Diet4         0.2246   0.0231          0.2522    0.0626  2.7032
 ```
 
-![](../assets/images/glms-and-gams/6-se-comparison.png)
+![](../assets/images/gam-glm-series-plots/6-se-comparison.png)
 
 Read the `seRatio` column. The diet effects are estimated between chicks, 
 so their standard errors were the ones we didn't trust. A model that thinks it 
@@ -653,7 +653,7 @@ sdOfEstimates estimatedPopulationSd
        0.4669                0.5164 
 ```
 
-![](../assets/images/glms-and-gams/6-random-effects.png)
+![](../assets/images/gam-glm-series-plots/6-random-effects.png)
 
 Compare the last two numbers. The spread of the estimated effects is smaller than 
 the estimated population standard deviation, and that is shrinkage again rather than an inconsistency.
@@ -706,7 +706,7 @@ All smooth components:
 [1] 0.008191003 0.009300054 0.008152519 0.013532244 0.069478083 0.019936991
 ```
 
-![](../assets/images/glms-and-gams/6-slopes.png)
+![](../assets/images/gam-glm-series-plots/6-slopes.png)
 
 A random intercept shifts a chick's whole curve up or down. 
 A random slope lets its curve steepen or flatten. 
@@ -785,7 +785,7 @@ round(c(truth = trueSlope,
  1.2000              1.4322              1.0154              1.0479              1.5837              1.5000 
 ```
 
-![](../assets/images/glms-and-gams/6-marginal-conditional.png)
+![](../assets/images/gam-glm-series-plots/6-marginal-conditional.png)
 
 The truth was a slope of 1.2 and the data were generated from it. The GLMM recovers it. 
 The plain GLM returns something smaller, and the figure shows why. Each thin line is one group's S-curve. 
@@ -841,7 +841,7 @@ round(data.frame(
 150 21.000   180.700      169.076       0.045          0.043
 ```
 
-![](../assets/images/glms-and-gams/6-prediction-levels.png)
+![](../assets/images/gam-glm-series-plots/6-prediction-levels.png)
 
 `exclude = "s(Chick)"` zeroes the random effect, which is `mgcv`'s version of `lme4`'s `re.form = NA`. 
 The two curves differ by that chick's own level, and the points show which one tracks the chick.
@@ -867,7 +867,7 @@ level1Dispersion       randomEffectMean         randomEffectSd shapiroOnRandomEf
           1.6190                 0.0183                 0.4669                 0.1848 
 ```
 
-![](../assets/images/glms-and-gams/6-diagnostics.png)
+![](../assets/images/gam-glm-series-plots/6-diagnostics.png)
 
 Three panels, because a GLMM has more than one level to check. 
 Residuals against fitted values look for the same problems Part 2 described. 

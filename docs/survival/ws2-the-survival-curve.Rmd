@@ -1,0 +1,528 @@
+---
+title: "Time-to-Event (Survival) Analysis in R (Part 2): Kaplan-Meier Estimation and the Log-Rank Test"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    self_contained: true
+  md_document:
+    variant: gfm-raw_html
+    preserve_yaml: false
+    pandoc_args: ["--lua-filter=flat.lua"]
+---
+
+```{r}
+#| label: load packages and setup
+#| echo: FALSE
+
+knitr::opts_chunk$set(echo = TRUE,
+                      eval = TRUE,
+                      attr.source = 'custom-style="CodeDark"')
+
+suppressPackageStartupMessages({
+  library(survival)  # for survival modelling
+  library(dplyr)     # for data wrangling
+  library(ggplot2)   # for plotting
+  library(patchwork) # for side-by-side plots
+})
+
+options(tidyverse.quiet = TRUE)
+```
+
+```{r}
+#| label: load dataset
+#| echo: FALSE
+
+survdat   <- readRDS("./survival_workshop_data.rds")
+constants <- survdat$constants
+raw       <- survdat$raw        # what the study recorded
+enrolled  <- survdat$enrolled   # answer key: includes every patient's TRUE relapse time
+```
+
+```{r}
+#| label: create data frame
+#| echo: FALSE
+
+# same derivation as Part 1: time from entry, status 1 = relapse, 0 = censored
+analysis <- raw |>
+  mutate(
+    time   = as.numeric(date_last_contact - date_considered) / constants$days_per_month,
+    status = as.integer(outcome == "Relapsed")
+  ) |>
+  arrange(date_considered)
+```
+
+```{r}
+#| label: helper to turn a survfit object into a plotting data frame
+#| echo: FALSE
+
+# one row per time point (events AND censorings), plus a starting row at time 0
+km_df <- function(fit) {
+  s <- summary(fit, censored = TRUE)
+  strata <- if (is.null(s$strata)) "All patients" else sub(".*=", "",
+                                                           as.character(s$strata))
+  d <- data.frame(time = s$time,               # time from start
+                  surv = s$surv,               # survival prob
+                  lower = s$lower,             # lower CI
+                  upper = s$upper,             # upper CI
+                  n.risk = s$n.risk,           # number at risk
+                  n.event = s$n.event,         # number of events at time (t)
+                  n.censor = s$n.censor,       # number censored
+                  strata = strata)
+  # initialize start at time zero; survival of 1
+  start <- data.frame(time = 0,
+                      surv = 1,
+                      lower = 1,
+                      upper = 1,
+                      n.risk = NA_integer_,
+                      n.event = 0,
+                      n.censor = 0,
+                      strata = unique(strata))
+  bind_rows(start, d) |> arrange(strata, time)
+}
+
+# helper function to paste output from tables (and model output summaries)
+# side-by-side
+print_side_by_side <- function(left_obj, right_obj, gap = "   |   ") {
+  left_lines  <- capture.output(print(left_obj))
+  right_lines <- capture.output(print(right_obj))
+  
+  # pad the shorter output with empty strings
+  n <- max(length(left_lines), length(right_lines))
+  left_lines  <- c(left_lines, rep("", n - length(left_lines)))
+  right_lines <- c(right_lines, rep("", n - length(right_lines)))
+  
+  # pad left column to uniform width so the separator aligns
+  width <- max(nchar(left_lines))
+  left_padded <- format(left_lines, width = width)
+  
+  cat(paste0(left_padded, gap, right_lines), sep = "\n")
+}
+
+```
+
+## Where we left off
+
+- Part 1: every TTE record needs **time** and **status**
+- `Surv(time, status)` bundles them into one outcome
+- Censored patients still tell us something: *event-free for at least this long*
+
+```{r}
+#| label: recap
+head(Surv(analysis$time, analysis$status), 8)
+```
+
+::: notes
+In Part 1 we spent our time getting the data into the right shape: a clear time
+origin (study entry), a time column, and a status column. We also saw that
+throwing away censored patients, or pretending they relapsed, biases even
+something as simple as the median. Today we use that structure to answer the
+natural next question: what does survival look like over time?
+:::
+
+## The survival function
+
+- $S(t) = P(T > t)$: the probability of remaining event-free **beyond** time $t$
+- Starts at 1 (assumes no one has relapsed at time 0) and can only go down
+- Without censoring, it's just the proportion still event-free at each $t$
+- **With** censoring, we can't simply count, because we lose people for 
+various reasons along the way (e.g., administrative end)
+
+::: notes
+The survival function is the central quantity of this whole series. If we
+followed everyone until they relapsed, estimating it would be trivial: at each
+time, count the proportion who haven't relapsed yet. Censoring changes that,
+because some people disappear before we know their outcome. Kaplan-Meier is the
+fix: it uses every patient for exactly as long as we could see them, and no
+longer.
+:::
+
+## Kaplan-Meier
+
+Break the follow-up into the moments when events happen. At each event-time
+$t_j$:
+
+- $n_j$ = number **at risk** just before $t_j$ (the risk set from Part 1)
+- $d_j$ = number of events at $t_j$
+- Probability of getting past $t_j$, **given** you made it to
+$t_j$: $1 - d_j / n_j$
+
+Then we can chain the conditional probabilities together:
+
+$$
+\text{Survival} = \prod_{t_j \le t} \left(1 - \frac{d_j}{n_j}\right)
+$$
+
+::: notes
+The product (the fancy pi above) tells us that surviving to 24 months means
+surviving every event time along the way. In short, we break the question "what
+fraction survive to 24 months?" into many easy ones "of those still at risk
+right now, what fraction got past this event?" and multiply the answers
+together. Censored patients drop out of the denominator once we lose sight of
+them, but they count fully in every risk set before that. Nothing is thrown
+away, and nothing is made up. Because we make no assumption about the
+*shape* of the curve, this is a non-parametric estimator.
+:::
+
+## Building a curve by hand
+
+To see what makes survival curves tick let's go through a toy example where
+everything is see through. We can see the data going in and clearly see the 
+curve coming out. Eight made-up patients (status 1 = relapse, 0 = censored):
+
+```{r}
+#| label: toy data
+toy <- tibble(
+  id     = 1:8,
+  time   = c(2, 3, 3, 5, 6, 8, 9, 12),
+  status = c(1, 1, 0, 1, 0, 1, 0, 1) 
+)
+```
+
+```{r}
+#| label: toy by hand
+
+# r = relapsed; c = censored; n = total still in the study at time (t)
+# p_survive = 1 - # 
+
+km_by_hand <- toy |>
+  group_by(time) |>
+  summarise(r = sum(status),          # number of events at this time
+            c = sum(1 - status)) |>   # censorings at this time
+  mutate(n = nrow(toy) - lag(cumsum(r + c), default = 0)) |>  # at risk just before
+  filter(r > 0) |>                    # KM only steps at event times
+  mutate(p_survive = 1 - r / n,
+         survival  = cumprod(p_survive))
+
+km_by_hand |> knitr::kable(digits = 3)
+```
+
+
+::: notes
+Let's walk through each row of the table. At month 2, all 8 are at risk and 1 
+relapses, so 7/8 get past it. At month 3, 7 are at risk; one relapses and one
+is censored ('c'). By convention, censoring happens after an event has occurred.
+As a result, a patient censored at a given time is still counted in the risk
+set, because we assume censoring happens after the event. At month 5 only 5
+remain at risk: two have relapsed and one was censored. Notice that the
+censored patients never appear as d, but they shrink n afterwards. The final
+column is just the running product.
+:::
+
+## Check against `survfit()`
+
+```{r}
+#| label: toy survfit
+toy_fit <- survfit(Surv(time, status) ~ 1, data = toy)
+print_side_by_side(summary(toy_fit),  km_by_hand)
+```
+
+`n.risk`, `n.event` and `survival` match our hand-built table.
+
+::: notes
+`survfit()` does exactly what we just did. It also adds standard errors and 95%
+confidence intervals. By default these are computed on the log scale
+(`conf.type = "log"`), which keeps them from going above 1. From here on, we
+let R do the arithmetic.
+:::
+
+## Kaplan-Meier on the trial
+
+```{r}
+#| label: km overall
+km_all <- survfit(Surv(time, status) ~ 1, data = analysis)
+km_all
+```
+
+```{r}
+#| label: km at fixed times
+
+# calling summary() on a surv object
+summary(km_all, times = c(12, 24, 36)) # at months
+```
+
+::: notes
+Printing the fit gives the number of patients, the number of events, and the
+median with its confidence interval. `summary()` with a `times` argument reads
+the curve at specific points. For example, the survival column at 24 months is
+the estimated probability of remaining relapse-free for at least two years
+after entry. Note that n.risk at each time is the risk set, which shrinks both
+because of relapse and because of censoring.
+:::
+
+## The survival curve
+
+```{r}
+#| label: km overall plot
+#| echo: false
+#| fig-width: 10
+#| fig-height: 5
+
+all_df  <- km_df(km_all) # transform into a dataframe for visualization purposes
+med_all <- unname(summary(km_all)$table["median"]) # grab median collapse to vec
+
+ggplot(all_df, aes(time, surv)) +
+  geom_step(linewidth = 1) +
+  geom_step(aes(y = lower), linetype = "dotted") +
+  geom_step(aes(y = upper), linetype = "dotted") +
+  geom_point(data = filter(all_df, n.censor > 0), shape = 3, size = 2) +
+  geom_hline(yintercept = 0.5, linetype = "dashed", colour = "grey50") +
+  { if (!is.na(med_all)) geom_vline(xintercept = med_all, linetype = "dashed", colour = "grey50") } +
+  coord_cartesian(ylim = c(0, 1)) +
+  labs(x = "Months since study entry", y = "Proportion relapse-free",
+       title = "Kaplan-Meier estimate with 95% confidence interval",
+       subtitle = "+ marks a censored patient; dashed lines locate the median")
+```
+
+::: notes
+The height of the curve at any time is the estimated proportion
+still relapse-free at a specific time $t_j$. Each drop is an event time; bigger
+drops mean more events, or fewer people left at risk. The + marks are censored
+patients. They don't move the curve, but every one makes the next steps a
+little larger. The dotted lines are the 95% confidence interval.
+:::
+
+## Reading the curve
+
+- **Survival at t**: the height of the curve at $P(t \gte t)$
+- **Median survival**: the first time the curve falls to 0.5 or below
+- **Shape**: a steep start means early events; a flat stretch means few events
+- **The tail**: few patients are still at risk, so each step is large and the
+CI is wide
+
+```{r}
+#| label: quantiles
+quantile(km_all, probs = c(0.25, 0.5, 0.75))
+```
+
+::: notes
+The median is the most common one-number summary because survival times are 
+usually skewed. If the curve never drops to 0.5 before follow-up ends, the
+median is NA. This means that fewer than half the patients relapsed during the
+time we could observe. `quantile()` gives other percentiles in the same way. Be
+cautious about over-reading the right-hand end of the curve. With only a handful
+of patients at risk, one relapse can drop it dramatically.
+:::
+
+## How many are left? The risk table
+
+```{r}
+#| label: risk table
+risk_tab <- summary(km_all, times = seq(0, 60, by = 12), extend = TRUE)
+
+data.frame(
+  month    = risk_tab$time,
+  at_risk  = risk_tab$n.risk,
+  survival = round(risk_tab$surv, 2),
+  lower    = round(risk_tab$lower, 2),
+  upper    = round(risk_tab$upper, 2)
+) |> knitr::kable()
+```
+
+::: notes
+A survival curve should always be read alongside the number at risk. Published
+curves usually show this table under the x-axis. As the risk set shrinks, the
+confidence interval widens. This is the visual signature of the partial 
+information we talked about in Part 1. `extend = TRUE` lets summary() report 
+times past the last observation instead of dropping them.
+
+Exercise: at which point would you stop trusting the curve?
+:::
+
+## Does KM recover the truth?
+
+```{r}
+#| label: km vs truth
+#| echo: false
+#| fig-width: 10
+#| fig-height: 5
+
+truth_fit <- survfit(Surv(months_to_relapse, rep(1, nrow(enrolled))) ~ 1, data = enrolled)
+naive_fit <- survfit(Surv(time, rep(1, nrow(enrolled))) ~ 1, data = enrolled)
+
+compare <- bind_rows(
+  km_df(truth_fit) |> mutate(method = "Truth (every relapse time)"),
+  km_df(naive_fit) |> mutate(method = "Treat censored as relapsed"),
+  km_df(km_all)    |> mutate(method = "Kaplan-Meier")
+) |>
+  mutate(method = factor(method, levels = c("Truth (every relapse time)",
+                                            "Treat censored as relapsed",
+                                            "Kaplan-Meier")))
+
+ggplot(compare, aes(time, surv, colour = method, linetype = method)) +
+  geom_step(linewidth = 1) +
+  scale_colour_manual(values = c("black", "#d6604d", "#4393c3")) +
+  scale_linetype_manual(values = c("dashed", "solid", "solid")) +
+  coord_cartesian(xlim = c(0, max(analysis$time))) +
+  labs(x = "Months since study entry", y = "Proportion relapse-free",
+       colour = NULL, linetype = NULL) +
+  theme(legend.position = "bottom", legend.direction = "vertical")
+```
+
+::: notes
+Because this is simulated data, we have an answer key: every patient's true
+relapse time, even the ones we never saw relapse. The red curve treats every
+censored patient as a relapse and drops far too quickly. The Kaplan-Meier curve
+tracks the truth closely over the period we actually observed. Beyond the end
+of follow-up there is simply no information, and no method can recover it. That
+is why the median we computed in Part 1 was close to the truth but not exact.
+:::
+
+## Comparing groups
+
+```{r}
+#| label: km by group
+km_group <- survfit(Surv(time, status) ~ group, data = analysis)
+km_group
+```
+
+```{r}
+#| label: km by group plot
+#| echo: false
+#| fig-width: 10
+#| fig-height: 4.5
+
+group_df <- km_df(km_group)
+
+ggplot(group_df, aes(time, surv, colour = strata)) +
+  geom_step(linewidth = 1) +
+  geom_point(data = filter(group_df, n.censor > 0), shape = 3, size = 2) +
+  geom_hline(yintercept = 0.5, linetype = "dashed", colour = "grey50") +
+  coord_cartesian(ylim = c(0, 1)) +
+  labs(x = "Months since study entry", y = "Proportion relapse-free",
+       colour = NULL, title = "Kaplan-Meier curves by treatment group")
+```
+
+::: notes
+Adding a grouping variable to the right-hand side of the formula fits a separate
+Kaplan-Meier curve for each group. The printout gives each group's median. The
+curves give the full picture. Does one group stay relapse-free longer? Is the
+gap there from the start, or does it open up later? Do the curves cross? But
+curves estimated from a sample will always differ a little. The next question
+is whether this difference is bigger than we'd expect by chance.
+:::
+
+## Log-rank test
+
+>The log rank test is a non-parametric test used to compare group differences
+in survival distributions.
+
+Up to this point we have gone through the mechanics of how survival curves work,
+how to calculate them and built some intuition around the building blocks of
+time-to-event models. However, we have not statistically asked anything of our
+data. Thankfully, there are many ways to do this, with (perhaps) the simplest
+being the log-rank test. At it's core, the log-rank asks *given the total number of events $d_j$ that occurred at time $t_j$, how many would we expect to see in each group if group membership made no difference.* 
+
+- $H_0$: the survival curves are the same in every group
+- **At each event time**: compare the **observed** events in each group with the
+number **expected** if group made no difference
+- **Expected count**: total events at that $\text{time} \times \text{that group's share of the risk set}$
+- **Aggregate over time**: We sum the signed difference and their variances over
+all event times to retrieve the chi-squared statistic bellow: 
+
+
+$$
+\chi^2 = \frac{\left(\sum_j (O_{1j} - E_{1j})\right)^2}{V}
+$$
+:::notes
+The log-rank test handles censored data by removing them from the at-risk
+category immediately after they are labelled as censored, so they do not
+contribute to either groups risk or survival curves.
+:::
+
+## A log-rank test using `survival`
+
+```{r}
+#| label: log-rank
+lr <- survdiff(Surv(time, status) ~ group, data = analysis)
+lr
+```
+
+::: notes
+The log-rank test uses the same risk sets as the Kaplan-Meier curve. At every
+event time it asks: given how many people from each group were still at risk,
+how many of today's events should each group have had? If one group
+consistently has more events than its share, those differences add up across
+the follow-up, and the chi-square statistic gets large. In the output, compare
+the Observed and Expected columns. The group with Observed greater than
+Expected is the one relapsing faster.
+
+The chi-square statistic at the bottom is the squared difference between
+observed and expected relapses, summed over every event time and scaled by its
+variance. Under the null hypothesis of no difference between groups it follows
+a chi-square distribution with (number of groups − 1) degrees of freedom. The
+p-value is the probability of seeing a difference at least this large if
+treatment truly made no difference. Here it's about 1 in 100,000, so a gap this
+size would be very unusual by chance alone. The test tells us the curves differ;
+it doesn't tell us by how much.
+:::
+
+## What log-rank tests do not tell us
+
+- **No effect size**: it tells you *whether* the curves differ, but not 
+*by how much*
+- **Most powerful when one group's risk is a constant multiple of the other's**
+(proportional hazards)
+- **No adjustment** for age, stage, biomarker or other covariates
+
+::: notes
+The log-rank test is a hypothesis test (like a Kruskal-Wallace or Mann-Whitney
+U test), and not a model. It can't tell us that treatment cuts the risk of
+relapse in half or by a quarter, and it can't account for the fact that patients
+differ in age, stage and biomarker levels. It is also tuned to differences that
+are consistent over time. If the treatment helps early but not later, the curves
+may cross, and the early and late differences can partly cancel out. The Cox
+proportional hazards model in Part 3 keeps the non-parametric spirit of 
+Kaplan-Meier while giving us effect sizes and covariate adjustment.
+
+
+These gaps are what Cox models address in Part 3.
+:::
+
+## Exercise
+
+```{r}
+#| label: exercise stage
+#| eval: false
+
+# Replace `stage` with the name of the disease-stage column in your data
+km_stage <- survfit(Surv(time, status) ~ stage, data = analysis)
+km_stage
+survdiff(Surv(time, status) ~ stage, data = analysis)
+```
+
+1.  Which stage has the lowest median time to relapse?
+2.  How many degrees of freedom does the log-rank test have here? Why?
+3.  Does a small p-value tell you that stage III differs from stage II?
+
+::: notes
+Answers: (1) read it from the printed medians. (2) Three stages means 3 − 1 = 2
+degrees of freedom. (3) No. The overall test only says the curves are not all
+the same. Pairwise comparisons, for example `survminer::pairwise_survdiff()`
+with a multiple-comparison correction, or a Cox model, are needed to say which
+groups differ.
+:::
+
+## Summary
+
+- Kaplan-Meier is the product of the conditional probability "what is the
+probability that I survive to the next event given that I have survived up to
+this point" $\prod (1 - d_j / n_j)$
+- Censored patients count in the risk set until they are counted as *censored*
+- Read the curve for survival at $t$, the median, and the shape, and always
+alongside the number at risk
+- `survfit(Surv(time, status) ~ group)` gives one curve per group
+- `survdiff()` (log-rank) is a hypothesis test that tells you whether the
+curves differ, but gives no effect size and no covariate adjustment
+
+Next time (Part 3): modelling risk as a function of covariates with Cox proportional hazards.
+
+## References
+
+Columbia University: Time-To-Event Data Analysis
+
+Ho, Nhan T. Introduction to Bio-Medical data analysis with R. https://bookdown.org/nhanhocumc/biodata-r/. 2025.
+
+Kaplan, E. L., & Meier, P. (1958). Nonparametric estimation from incomplete observations. *Journal of the American Statistical Association*, 53(282), 457–481.
+
+Bland, J. M., & Altman, D. G. (2004). The logrank test. *BMJ*, 328(7447), 1073.

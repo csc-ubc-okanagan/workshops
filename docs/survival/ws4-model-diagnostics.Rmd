@@ -1,0 +1,637 @@
+---
+title: "Time-to-Event (Survival) Analysis in R (Part 4): Model Diagnostics and Interpretation"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    self_contained: true
+  md_document:
+    variant: gfm-raw_html
+    preserve_yaml: false
+    pandoc_args: ["--lua-filter=flat.lua"]
+---
+
+```{r}
+#| label: load packages and setup
+#| echo: FALSE
+
+knitr::opts_chunk$set(echo = TRUE,
+                      eval = TRUE,
+                      attr.source = 'custom-style="CodeDark"')
+
+suppressPackageStartupMessages({
+  library(survival)  # for survival modelling
+  library(dplyr)     # for data wrangling
+  library(ggplot2)   # for plotting
+  library(emoji)     # as always very important
+  library(patchwork) # for side-by-side plots
+  library(DiagrammeR)
+})
+
+options(tidyverse.quiet = TRUE)
+```
+
+```{r}
+#| label: setup and load packages
+#| include: FALSE
+
+theme_set(theme_minimal(base_size = 13))
+set.seed(2026)       # for reproducibility purposes
+
+# Custom chunk option `essential`: chunks marked `#| essential: false` have
+# their source code folded into a collapsible <details> box (output still shows).
+local({
+  default_source <- knitr::knit_hooks$get("source")
+  knitr::knit_hooks$set(source = function(x, options) {
+    out <- default_source(x, options)
+    if (isFALSE(options$essential)) {
+      paste0(
+        '\n\n<details class="code-nonessential">',
+        '<summary>Show code (optional)</summary>\n\n',
+        out,
+        '\n\n</details>\n\n'
+      )
+    } else {
+      out
+    }
+  })
+})
+```
+
+```{css}
+#| label: set up CSS
+#| essential: false
+
+.aside-box {
+  padding: 15px;
+  margin: 10px 0;
+  border-left: 5px solid #3b82f6;
+  background-color: rgba(59, 130, 246, 0.10);
+  border-radius: 4px;
+  color: inherit;
+}
+.aside-box-title {
+  font-weight: bold;
+  color: #3b82f6;
+  margin-top: 0;
+  cursor: pointer;
+}
+details.aside-box {
+  padding: 8px 15px;
+}
+details.aside-box[open] > summary {
+  margin-bottom: 10px;
+}
+details.code-nonessential {
+  margin: 10px 0;
+  border-left: 5px solid #9ca3af;
+  background-color: rgba(156, 163, 175, 0.08);
+  border-radius: 4px;
+  padding: 4px 12px;
+}
+details.code-nonessential > summary {
+  cursor: pointer;
+  font-size: 0.9em;
+  color: #6b7280;
+  font-weight: bold;
+}
+details.code-nonessential[open] > summary {
+  margin-bottom: 6px;
+}
+#toggle-optional-code {
+  font-size: 0.85em;
+  padding: 4px 10px;
+  border: 1px solid #9ca3af;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+```
+
+<button id="toggle-optional-code">
+
+Show all optional code
+
+</button>
+
+```{=html}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var btn = document.getElementById('toggle-optional-code');
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    var blocks = document.querySelectorAll('details.code-nonessential');
+    var openAll = Array.prototype.some.call(blocks, function (d) { return !d.open; });
+    blocks.forEach(function (d) { d.open = openAll; });
+    btn.textContent = openAll ? 'Hide optional code' : 'Show all optional code';
+  });
+});
+</script>
+```
+
+```{r}
+#| label: load dataset
+#| essential: false
+
+survdat   <- readRDS("./survival_workshop_data.rds")
+constants <- survdat$constants
+raw       <- survdat$raw
+```
+
+```{r}
+#| label: create data frame
+#| essential: false
+
+# same derivation as Parts 1 and 2
+analysis <- raw |>
+  mutate(
+    time   = as.numeric(date_last_contact - date_considered) / constants$days_per_month,
+    status = as.integer(outcome == "Relapsed")
+  ) |>
+  arrange(date_considered)
+
+analysis <- analysis |>
+  mutate(group = relevel(factor(group), ref = "placebo"),
+         stage = factor(stage, levels = c("I", "II", "III")))
+```
+
+
+```{r}
+#| label: helper functions
+#| essential: false
+
+# one row per time point (events AND censorings), plus a starting row at time 0
+km_df <- function(fit) {
+  s <- summary(fit, censored = TRUE)
+  strata <- if (is.null(s$strata)) "All patients" else sub(".*=", "",
+                                                           as.character(s$strata))
+  d <- data.frame(time = s$time,               # time from start
+                  surv = s$surv,               # survival prob
+                  lower = s$lower,             # lower CI
+                  upper = s$upper,             # upper CI
+                  n.risk = s$n.risk,           # number at risk
+                  n.event = s$n.event,         # number of events at time (t)
+                  n.censor = s$n.censor,       # number censored
+                  strata = strata)
+  # initialize start at time zero; survival of 1
+  start <- data.frame(time = 0,
+                      surv = 1,
+                      lower = 1,
+                      upper = 1,
+                      n.risk = NA_integer_,
+                      n.event = 0,
+                      n.censor = 0,
+                      strata = unique(strata))
+  bind_rows(start, d) |> arrange(strata, time)
+}
+
+# kernel-smoothed hazard from the Nelson-Aalen increments d_j / n_j.
+# H and S are integrated from the smoothed h, so the three always agree.
+smooth_haz <- function(dat, b = 4,
+                       grid = seq(0, max(analysis$time), length.out = 400)) {
+  fit  <- survfit(Surv(time, status) ~ 1, data = dat)
+  ev   <- fit$n.event > 0
+  tj   <- fit$time[ev]
+  dH   <- fit$n.event[ev] / fit$n.risk[ev]
+  epan <- function(u) 0.75 * (1 - u^2) * (abs(u) <= 1)
+  h <- vapply(grid, \(t) sum(epan((t - tj) / b) * dH) / b, numeric(1))
+  H <- c(0, cumsum(diff(grid) * (head(h, -1) + tail(h, -1)) / 2))
+  data.frame(time = grid, h = h, H = H, S = exp(-H))
+}
+```
+```{css, echo=FALSE}
+.intro-box {
+  background-color: #f0f4f8; /* Soft blue-gray background */
+  border-left: 5px solid #2c7bb6; /* Darker accent border on the left */
+  padding: 15px 20px;
+  margin-bottom: 20px;
+  border-radius: 4px;
+}
+```
+
+::: intro-box
+
+### Roadmap `r emoji::emoji('map')`
+
+**Where we left off:**
+
+- **Working between quantities** describes survival curves
+  - **Instantaneous hazard**
+  - **Cumulative hazard**
+  - **Survival**
+- **Fit our first Cox-PH model** using `coxph` from the $\texttt{survival}$ 
+package.
+
+**Limitation:** Before we embark on any modelling endeavor we need to check
+the **assumptions** of the model we fit. We also need to be able to interpret
+and understand the model output. 
+
+**Today's goal:** 
+  1. Interpret output from a Cox-PH model. 
+  2. Understand the assumptions of a Cox-PH model (and when they are or are not met). 
+:::
+
+```{r}
+#| label: create data frame
+#| echo: FALSE
+
+analysis <- raw |>
+  mutate(
+    time   = as.numeric(date_last_contact - date_considered) / constants$days_per_month,
+    status = as.integer(outcome == "Relapsed")
+  ) |>
+  arrange(date_considered) |>
+  mutate(group = relevel(factor(group), ref = "placebo"),
+         stage = factor(stage, levels = c("I", "II", "III")))
+```
+
+## Fitting the model
+
+```{r}
+#| label: fit the model used throughout
+
+cox_full <- coxph(Surv(time, status) ~ group + # placebo or maintenance 
+# HR per 10 years
+# I() = 'Inhibit Interpretation'
+# I(age / 10) creates a new column age/10
+# without I() R would try to 'group' age by 10 which would not make sense
+# so each per-unit (1) increase in age actually correponds to 10 years :)
+                    I(age / 10) +              # output age per ten years
+                    sex +                      # M/F
+                    stage +                    # I, II, or III
+                    log2(biomarker), 
+                  data = analysis)
+```
+
+# 1. Interpreting the Model
+
+## Coefficients vs. hazard ratios
+
+| Column                   | Scale        | Read as                       |
+|--------------------------|--------------|-------------------------------|
+| `coef`                   | log hazard   | additive; 0 = no effect       |
+| `exp(coef)`              | hazard ratio | multiplicative; 1 = no effect |
+| `lower .95`, `upper .95` | hazard ratio | CI; does it include 1?        |
+
+- worked reading of the treatment row
+- categorical covariates are relative to the **reference level**
+- continuous covariates are **per unit**; per 10 years, per doubling
+
+:::notes
+When we call summary() on a fitted Cox model, we see two versions of each
+effect. The coefficients (coef) are log hazard ratios: on the log (link) scale,
+where effects add and 0 means no effect. The exponentiated coefficients
+(exp(coef)) are hazard ratios: back on the hazard scale, where effects multiply
+and 1 means no effect.
+:::
+
+## Anatomy of `summary(coxph)`
+
+```{r}
+#| label: full summary
+
+summary(cox_full)
+```
+
+Each HR is **adjusted** for every other covariate in the model:
+
+- **Treatment (`groupmaintenance`):** After adjusting for age, sex, disease
+stage, and biomarker levels, maintenance therapy still shows a strong
+protective effect—cutting the relapse hazard by about
+`r 100 * (1 - round(coef(summary(cox_full))[1,'exp(coef)'], 2))`% 
+(`HR = ` `r round(coef(summary(cox_full))[1,'exp(coef)'], 2)`,
+`p < 0.001`), which is even stronger than the 46% reduction we saw in the
+unadjusted model.
+
+- **Age (`I(age/10)`):** Each 10-year increase in age is associated with
+roughly a **9% higher hazard** (`HR = 1.09`), but this remains statistically
+non-significant (`p = 0.22`).
+
+- **Sex (`sexMale`):** Compared to the reference group (Female), males
+have a **32% higher hazard** of relapse (`HR = 1.32`, `p = 0.046`).
+
+- **Disease Stage (`stageII` & `stageIII`):** Compared to Stage I
+(the reference group), Stage II patients have a **45% higher hazard**
+(`HR = 1.45`, `p = 0.018`), while Stage III patients face more than
+**2.6 times the hazard** (`HR = 2.61`, `p < 0.001`).
+
+- **Biomarker (`log2(biomarker)`):** Every **doubling** of the biomarker
+increases the relapse hazard by about **31%** (`HR = 1.31`, `p = 0.0015`).
+
+
+::: notes
+Each HR is **adjusted** for every other covariate in the model (`n = 513`,
+`212` events). `coef` is the log hazard ratio (0 = no effect); `exp(coef)` is
+the hazard ratio (1 = no effect). For HR < 1, 1 − HR is the % reduction in the
+hazard; for HR > 1, HR − 1 is the % increase.
+
+- **Treatment (`groupmaintenance`):** After adjusting for age, sex, disease
+stage, and biomarker levels, maintenance therapy still shows a strong
+protective effect—cutting the relapse hazard by about
+`r 100 * (1 - round(coef(summary(cox_full))[1,'exp(coef)'], 2))`%
+(`HR = ` `r round(coef(summary(cox_full))[1,'exp(coef)'], 2)`, `p < 0.001`),
+which is even stronger than the 46% reduction we saw in the unadjusted model.
+
+- **Age (`I(age/10)`):** Each 10-year increase in age is associated with
+roughly a **9% higher hazard** (`HR = 1.09`), but this remains statistically
+non-significant (`p = 0.22`); unadjusted, it was 7% (`p = 0.302`).
+
+- **Sex (`sexMale`):** Compared to the reference group (Female), males have a
+**32% higher hazard** of relapse (`HR = 1.32`, `p = 0.046`).
+
+- **Disease Stage (`stageII` & `stageIII`):** Compared to Stage I (the
+reference group), Stage II patients have a **45% higher hazard** (`HR = 1.45`,
+`p = 0.018`), while Stage III patients face more than **2.6 times the hazard**
+(`HR = 2.61`, `p < 0.001`). In Part 2 the log-rank test said the stages
+differ; Cox says by how much, and which from which.
+
+- **Biomarker (`log2(biomarker)`):** Since log₂(2x) = log₂(x) + 1, one unit
+is a doubling, so the HR is h(2 × biomarker) / h(biomarker). Every
+**doubling** of the biomarker increases the relapse hazard by about **31%**
+(`HR = 1.31`, `p = 0.0015`).
+
+Treatment group, disease stage, and baseline biomarker levels are our strongest
+independent predictors of relapse time.
+
+*a. Linearity of predictors (on the log scale)*
+
+The model assumes each extra 10 years multiplies the hazard by the same
+amount (log-linear), and likewise each doubling of the biomarker. So a
+non-significant age effect doesn't show that age has no effect: it may just
+not act log-linearly. We check this with martingale residuals.
+
+*b. Model fit*
+
+The likelihood ratio, Wald and score (log-rank) tests at the bottom ask
+whether the model as a whole beats one with no covariates. They usually agree;
+when they don't, prefer the likelihood ratio test. Concordance is the
+proportion of patient pairs the model ranks correctly (more in Part 6). Neither
+tells us whether the model's assumptions hold; that's what the rest of the
+diagnostics are for.
+:::
+
+<!-- Aside for adjusted survival curves -->
+
+<details class="aside-box">
+<summary class="aside-box-title">Aside: adjusted survival curves (from Part 3)</summary>
+
+```{r}
+#| label: predicted curves
+#| essential: false
+
+nd <- data.frame(group = c("placebo", "maintenance"),
+                 age = 60, sex = "Female", stage = "II",
+                 biomarker = median(analysis$biomarker))
+fit_adj <- survfit(cox_full, newdata = nd)
+
+summary(fit_adj, times = 24)$surv   # 24-month survival, one per group
+
+plot(fit_adj, col = c("#E64B35", "#4DBBD5"), lwd = 2,
+     xlab = "Months", ylab = "Relapse-Free Survival Probability")
+legend("bottomleft", legend = c("Placebo", "Maintenance"),
+       col = c("#E64B35", "#4DBBD5"), lwd = 2, bty = "n")
+```
+
+These curves are for one type of patient (a 60-year-old female with Stage II
+disease and median biomarker), not a population average. The HR is the same
+at every time point, but the gap in survival probability is not.
+
+</details>
+
+## Writing it up
+
+> Patients on maintenance therapy had a lower hazard of relapse than placebo
+(HR 0.xx, 95% CI 0.xx–0.xx), adjusted for age, sex, stage and biomarker.
+
+- **typically** write `HR` and `CI`, not just the `p-value` in addition we:
+  - say what the coefficient is adjusted for and
+  - say what the reference group is
+
+```{r}
+#| label: reporting table
+#| essential: false
+
+s <- summary(cox_full)
+
+data.frame(
+  term  = rownames(s$conf.int),
+  HR    = round(s$conf.int[, "exp(coef)"], 2),
+  lower = round(s$conf.int[, "lower .95"], 2),
+  upper = round(s$conf.int[, "upper .95"], 2),
+  p     = signif(s$coefficients[, "Pr(>|z|)"], 2),
+  row.names = NULL
+) |> knitr::kable()
+```
+
+# 2. Diagnostics
+
+The Cox model rests on three assumptions. We will go over a few tests for
+two of those assumptions offered via the `survival` package, and acknowledge
+that the third (uninformative censoring) cannot be checked with a statistical
+test.
+
+| Assumption                                                       | Check please?                                      | Section |
+|------------------------------------------------------------------|--------------------------------------------------- |---------|
+| continuous covariates act **log-linearly** on hazard             | martingale residuals                               | 2a      |
+| hazard ratio is the **proportional at every point in follow-up** | log-log curves; Schoenfeld residuals / `cox.zph()` | 2b      |
+| Censoring is **non-informative**                                 | **no residual can check this**                     | —       |
+
+Finally, in 2c, we ask whether the model fits overall and whether a few
+patients drive the results (deviance residuals, `dfbeta`). 
+
+## 2a. Log-linearity of covariates
+
+### Martingale residuals
+
+$$r_i = \delta_i - \hat H(t_i \mid x_i)$$
+
+```{r}
+#| label: martingale functional form
+#| eval: false
+
+mart_resid <- residuals(coxph(Surv(time, status) ~ 1, data = analysis), type = "martingale")
+
+age_p <- ggplot(data.frame(age = analysis$age, mart_resid), aes(age, mart_resid)) +
+  geom_point(alpha = 0.3) +
+  geom_smooth(se = FALSE) +
+  labs(x = "Age", y = "Martingale residual")
+
+
+biomark_p <- ggplot(data.frame(biomarker = analysis$biomarker, mart_resid), aes(biomarker, mart_resid)) +
+  geom_point(alpha = 0.3) +
+  geom_smooth(se = FALSE) +
+  labs(x = "Biomarker", y = "Martingale residual")
+
+age_p + biomark_p
+```
+
+- `age` does not violate log-linearity (it is centered on zero and shows no
+obvious skew)
+- `biomarker` *does* violate log-linearity (heavily right-skewed--we simulated
+it that way)
+  - fix is to take the log transformation of the variable or us a spline 
+  `pspline()` is built into `survival`.
+
+
+## 2b. The proportional hazards assumption
+
+- The HR is **the same at every point in follow-up**
+  - e.g., maintenance can't halve the risk early and do nothing later
+- **Risk** a single HR is an **average** over time that may describe no
+single time ($t$) well
+
+### log-log curves
+
+```{r}
+#| label: log-log plot
+#| echo: false
+#| fig-width: 10
+#| fig-height: 5
+
+km_group <- survfit(Surv(time, status) ~ group, data = analysis)
+
+loglog <- km_df(km_group) |>
+  filter(time > 0, surv > 0, surv < 1) |>
+  mutate(log_time = log(time), loglog = log(-log(surv)))
+
+ggplot(loglog, aes(log_time, loglog, colour = strata)) +
+  geom_step(linewidth = 1) +
+  labs(x = "log(months since entry)", y = "log(cumulative hazard)", colour = NULL,
+       title = "Under proportional hazards these curves are parallel") +
+  theme(legend.position = "bottom")
+```
+
+::: notes
+Under PH, H1(t) =  H0(t) x HR, so log H1 = log HR + log H0 should be
+a constant vertical gap. Parallel lines mean that the fit is consistent with
+the proportionality assumption. Converging, diverging or crossing spells
+trouble for a Cox PH model. Works for categorical covariates only.
+:::
+
+### Schoenfeld residuals
+
+At each event time:
+
+$$r_i = x_i - \bar{x}(t_i), \qquad \bar{x}(t_i) = \frac{\sum_{j \in R(t_i)} x_j\, e^{\beta x_j}}{\sum_{j \in R(t_i)} e^{\beta x_j}}$$
+
+- Observed covariate of the person who had the event, minus the risk-weighted
+average covariate in the risk set
+- **Note:** PH holding means these residuals show **no trend over time**
+
+```{r}
+#| label: cox.zph plot
+#| fig-width: 10
+#| fig-height: 5
+
+# tests for correlation or trend in the Schoenfeld residuals
+ph_test <- cox.zph(cox_full)
+plot(ph_test, resid = TRUE, se = TRUE)
+abline(h = coef(cox_full), lty = 2, col = "maroon")
+```
+
+::: notes
+The smooth line estimates beta(t), the log HR over time. Flat and close to the
+dashed line (the fitted coefficient) = PH plausible. With several covariates,
+plot one at a time: plot(ph_test\[1\]), and draw abline at that coefficient.
+:::
+
+We can also call the test directly and it gives us a per-covarite $\chi^2$ score
+with an associated p-value. Higher p-values indicate that the PH assumption is 
+violated (with probability associated with a p-value). This is because `cox.zph`
+tests a null hypothesis (an intercept-only model conditioned on the dataset) 
+against your fitted model. Divergence from this model indicates that a given 
+predictor violates the proportional hazard assumption.
+
+
+```{r}
+#| label: cox.zph test
+ph_test
+```
+
+- One row per covariate, plus **GLOBAL**
+- Small p-value → evidence the HR changes over time
+
+## Residuals at a glance
+
+| Residual    | Idea                                                    | Used to check                      |
+|-------------|---------------------------------------------------------|------------------------------------|
+| Martingale  | observed − expected (events per patient)                | fxnl form of continuous covariates |
+| Deviance    | martingale, made roughly symmetric                      | outliers                           |
+| Schoenfeld  | observed − expected (covariate at each event)           | proportional hazards               |
+| dfbeta      | change coefficient if one patient is dropped            | influential patients               |
+| Cox-Snell   | each patient's cumulative hazard $\hat H(t_i \mid x_i)$ | overall fit (weak check)           |
+
+## 2c. Odds and Ends: Outliers and Influential Observations
+
+The last diagnostics we will discuss with respect to Cox-PH models are outliers
+and influential observations. While the two terms are related they do carry
+distinct meanings from eachother. In our case, an *outlier* is a patient for
+whom our model fits poorly. In contrast, an *influential observation* is a 
+patient whose removal from our dataset would singificantly influence our
+inference.
+
+### Deviance residuals: outliers
+
+```{r}
+#| label: deviance residuals
+dev <- residuals(cox_full, type = "deviance")
+lp  <- predict(cox_full, type = "lp")
+
+ggplot(data.frame(lp, dev), aes(lp, dev)) +
+  geom_jitter(width = 0.02, alpha = 0.4) +
+  geom_hline(yintercept = c(-2, 2), linetype = "dashed") +
+  labs(x = "Linear predictor (log relative hazard)", y = "Deviance residual")
+```
+- about $round(100 * mean(abs(dev) > 2) + round(100 * mean(abs(dev) < 2) $%
+sit outside range predicted by model $\pm 2$ 100 * mean(abs(dev) > 2)
+
+::: notes
+The upper band represents relapsed patients (upper, positive) and
+and the lower band is censored patients (lower, negative). The
+lower band slopes down because a high-risk patient who stayed relapse-free is
+more surprising. About 4% of patients lie outside ±2, which is roughly what
+chance gives. The largest positive residuals are at low predicted risk (i.e.,
+patients expected to do well who relapsed early). These are worth a look in the,
+but none is far enough out to suggest an error.
+:::
+
+## Influence: `dfbeta`
+
+```{r}
+#| label: dfbeta
+dfb <- residuals(cox_full, type = "dfbeta")
+
+# NOTE: to access the xth coefficient we can rerun this plot using dfb[, x]
+# rather than dbf[,1]
+data.frame(patient = seq_along(dfb[, 1]), dfbeta = dfb[, 1]) |>
+  ggplot(aes(patient, dfbeta)) +
+  geom_point(alpha = 0.4) +
+  labs(x = "Patient", y = "Change in coefficient if dropped",
+       title = "Influence on the group coefficient")
+```
+We don't have any observations so influential that they need addressing.
+
+
+## Summary
+
+- Report **HRs with CIs**, the reference level, and what the model adjusts for
+- PH = the HR is constant over follow-up
+- Check it with log-log curves (visual) and **Schoenfeld residuals**
+`cox.zph()` (test + plot)
+- **Martingale** residuals: functional form; **deviance**: outliers;
+**dfbeta**: influence
+
+Next time (Part 5): parametric and Accelerated Failure Time models.
+
+## References
+
+Columbia University: Time-To-Event Data Analysis
+
+Ho, Nhan T. Introduction to Bio-Medical data analysis with R. https://bookdown.org/nhanhocumc/biodata-r/. 2025.
+
+Schoenfeld, D. (1982). Partial residuals for the proportional hazards regression model. *Biometrika*, 69(1), 239–241.
+
+Grambsch, P. M., & Therneau, T. M. (1994). Proportional hazards tests and diagnostics based on weighted residuals. *Biometrika*, 81(3), 515–526.
+
+Therneau, T. M., & Grambsch, P. M. (2000). *Modeling Survival Data: Extending the Cox Model*. Springer.

@@ -19,11 +19,27 @@ suppressPackageStartupMessages({
 options(tidyverse.quiet = TRUE)
 ```
 
+<details class="code-nonessential">
+
+<summary>
+
+Show code (optional)
+</summary>
+
 ``` r
 survdat   <- readRDS("./survival_workshop_data.rds")
 constants <- survdat$constants
 raw       <- survdat$raw
 ```
+
+</details>
+
+<details class="code-nonessential">
+
+<summary>
+
+Show code (optional)
+</summary>
 
 ``` r
 analysis <- raw |>
@@ -39,53 +55,7 @@ analysis <- raw |>
 analysis_pos <- analysis |> filter(time > 0)
 ```
 
-``` css
-.aside-box {
-  padding: 15px;
-  margin: 10px 0;
-  border-left: 5px solid #3b82f6;
-  background-color: rgba(59, 130, 246, 0.10);
-  border-radius: 4px;
-  color: inherit;
-}
-.aside-box-title {
-  font-weight: bold;
-  color: #3b82f6;
-  margin-top: 0;
-  cursor: pointer;
-}
-details.aside-box {
-  padding: 8px 15px;
-}
-details.aside-box[open] > summary {
-  margin-bottom: 10px;
-}
-details.code-nonessential {
-  margin: 10px 0;
-  border-left: 5px solid #9ca3af;
-  background-color: rgba(156, 163, 175, 0.08);
-  border-radius: 4px;
-  padding: 4px 12px;
-}
-details.code-nonessential > summary {
-  cursor: pointer;
-  font-size: 0.9em;
-  color: #6b7280;
-  font-weight: bold;
-}
-details.code-nonessential[open] > summary {
-  margin-bottom: 6px;
-}
-#toggle-optional-code {
-  font-size: 0.85em;
-  padding: 4px 10px;
-  border: 1px solid #9ca3af;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-```
+</details>
 
 <style type="text/css">
 .aside-box {
@@ -138,7 +108,6 @@ details.code-nonessential[open] > summary {
 <button id="toggle-optional-code">
 
 Show all optional code
-
 </button>
 
 <script>
@@ -154,6 +123,13 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
+<details class="code-nonessential">
+
+<summary>
+
+Show code (optional)
+</summary>
+
 ``` r
 km_df <- function(fit) {
   s <- summary(fit, censored = TRUE)
@@ -167,6 +143,15 @@ km_df <- function(fit) {
   bind_rows(start, d) |> arrange(strata, time)
 }
 ```
+
+</details>
+
+<details class="code-nonessential">
+
+<summary>
+
+Show code (optional)
+</summary>
 
 ``` r
 full_mod  <- as.formula("Surv(time, status) ~ group + I(age / 10) + sex + stage + log2(biomarker)")
@@ -195,15 +180,17 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
                  biomarker = median(analysis_pos$biomarker))
 ```
 
+</details>
+
 **Where we left off:**
 
-- *Cox model* $`h(t \mid x) = h_0(t)\, e^{\beta x}`$
-  - $`h_0(t)`$ **left unspecified**
+- *Cox model* $h(t \mid x) = h_0(t)\, e^{\beta x}$
+  - $h_0(t)$ **left unspecified**
 - Checking modelling assumptions esp. **proportional hazards**
 
 #### Roadmap 🗾
 
-1.  **Parametric** models: choose a shape for $`h_0(t)`$
+1.  **Parametric** models: choose a shape for $h_0(t)$
 2.  **Accelerated Failure Time (AFT)** models: effects on *time*, not on
     hazard
 
@@ -211,10 +198,10 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
 
 ### The AFT idea
 
-Before, we modelled the hazard, $`h(t \mid X)`$: the instantaneous rate
-of an event happening at time $`t`$, given that the subject has survived
-up to $`t`$, conditional on some covariates of interest $`X`$. We also
-posed the following question (but didn’t explore it):
+Before, we modelled the hazard, $h(t \mid X)$: the instantaneous rate of
+an event happening at time $t$, given that the subject has survived up
+to $t$, conditional on some covariates of interest $X$. We also posed
+the following question (but didn’t explore it):
 
 *What happens if proportionality fails?*
 
@@ -222,51 +209,49 @@ We listed three options: stratify, let the effect change over time
 (e.g. with `tt()`), or step outside the Cox framework. Today we zoom in
 on the third option. In this “accelerated time” framework, rather than
 modelling a hazard we instead model the waiting time itself: the time
-$`T`$ from study entry to the event.
+$T$ from study entry to the event.
 
-``` math
-\log T = \beta_0 + \beta X + \sigma\,\varepsilon
-```
+$$\log T = \beta_0 + \beta X + \sigma\,\varepsilon$$
 
-We model $`\log T`$ as a linear combination of:
+We model $\log T$ as a linear combination of:
 
-- $`\beta_0`$: the log of a typical waiting time for a patient with
-  $`X = 0`$
-- $`\beta X`$: how the covariates shift that (log) waiting time
-- $`\sigma\,\varepsilon`$: the spread of waiting times around it. The
-  distribution of $`\varepsilon`$ decides which model we have (Weibull,
+- $\beta_0$: the log of a typical waiting time for a patient with
+  $X = 0$
+- $\beta X$: how the covariates shift that (log) waiting time
+- $\sigma\,\varepsilon$: the spread of waiting times around it. The
+  distribution of $\varepsilon$ decides which model we have (Weibull,
   log-normal, log-logistic), which is the subject of Part B.
 
 ### Time ratios (TRs)
 
 Because we no longer model the hazard, we read the output of an AFT
-model differently. Each exponentiated coefficient, $`e^{\beta}`$, is a
-**time ratio** (TR). Let $`t_p`$ be the time by which a fraction $`p`$
-of patients have relapsed (e.g. $`p = 0.5`$ gives the median). For a
+model differently. Each exponentiated coefficient, $e^{\beta}$, is a
+**time ratio** (TR). Let $t_p$ be the time by which a fraction $p$ of
+patients have relapsed (e.g. $p = 0.5$ gives the median). For a
 categorical covariate, such as maintenance vs. placebo in our simulated
 dataset:
 
-``` math
+$$
 \text{TR} = \frac{t_p(\text{maintenance})}{t_p(\text{placebo})} = e^{\beta}
-```
+$$
 
 the ratio of the time to relapse for someone on maintenance rather than
-placebo. For a numeric covariate $`x_j`$:
+placebo. For a numeric covariate $x_j$:
 
-``` math
+$$
 \text{TR} = \frac{t_p(x_j + 1)}{t_p(x_j)} = e^{\beta_j}
-```
+$$
 
-the ratio of the time to relapse per one-unit increase in $`x_j`$: per
-10 years for `I(age / 10)`, per doubling for `log2(biomarker)`.
+the ratio of the time to relapse per one-unit increase in $x_j$: per 10
+years for `I(age / 10)`, per doubling for `log2(biomarker)`.
 
 In both cases:
 
-- the same TR applies at **every** $`p`$ (e.g., the 50th or 10th
+- the same TR applies at **every** $p$ (e.g., the 50th or 10th
   percentile)
 - other covariates are held fixed, so the TR is **adjusted** for them
-- $`\text{TR} > 1`$: longer time to relapse; $`\text{TR} < 1`$: shorter;
-  $`\text{TR} = 1`$: no effect
+- $\text{TR} > 1$: longer time to relapse; $\text{TR} < 1$: shorter;
+  $\text{TR} = 1$: no effect
 
 ### PH vs. AFT
 
@@ -276,7 +261,7 @@ In both cases:
 | Effect measure | hazard ratio | time ratio |
 | “No effect” | HR = 1 | TR = 1 |
 | “Beneficial” treatment | HR \< 1 | TR \> 1 |
-| Baseline | unspecified | set by error distribution ($`\epsilon`$) |
+| Baseline | unspecified | set by error distribution ($\epsilon$) |
 | Key assumption | HR constant over time | TR constant across percentiles |
 
 ### Fitting an AFT model using `survival`
@@ -285,7 +270,7 @@ Below we will fit a parametric survival model using the `survreg` call
 from the `survival` package. As per usual, the models syntax stays the
 same. The main difference (other than the model call itself) is that now
 we have to specify a model for the error structure (remember the
-$`\sigma \varepsilon`$ from above) that our log time will inherit.
+$\sigma \varepsilon$ from above) that our log time will inherit.
 
 ``` r
 weib_fit  <- survreg(Surv(time, status) ~ group + I(age / 10) +
@@ -319,21 +304,28 @@ summary(weib_fit)
 
 #### A word on the Weibull distribution
 
-Throughout, we will assume that each patient’s time to relapse $`T`$
-follows a Weibull distribution (equivalently, that $`\varepsilon`$ in
-our AFT model follows an extreme-value distribution). There are other
+Throughout, we will assume that each patient’s time to relapse $T$
+follows a Weibull distribution (equivalently, that $\varepsilon$ in our
+AFT model follows an extreme-value distribution). There are other
 options (see the aside below), but we will stick with this one to keep
 today’s talk simple. For those less familiar with it: the Weibull is a
 continuous distribution for positive waiting times, defined by a
-**shape** $`k`$ and a **scale** $`\lambda`$. The scale stretches the
+**shape** $k$ and a **scale** $\lambda$. The scale stretches the
 distribution along the time axis, and is where the covariates act
-($`\lambda = e^{\beta_0 + \beta x}`$). The shape sets its form, and is
-the same for every patient ($`k = 1/\sigma`$):
+($\lambda = e^{\beta_0 + \beta x}$). The shape sets its form, and is the
+same for every patient ($k = 1/\sigma$):
 
-- $`k < 1`$: most relapses very early, with a long tail of late ones
-- $`k = 1`$: the exponential
-- $`k > 1`$: relapses cluster around a typical time; the larger $`k`$,
-  the tighter
+- $k < 1$: most relapses very early, with a long tail of late ones
+- $k = 1$: the exponential
+- $k > 1$: relapses cluster around a typical time; the larger $k$, the
+  tighter
+
+<details class="code-nonessential">
+
+<summary>
+
+Show code (optional)
+</summary>
 
 ``` r
 # one patient profile: placebo, 60, female, stage II, median biomarker
@@ -362,7 +354,9 @@ ggplot(weib_dat, aes(t, f, colour = shape)) +
   theme(legend.position = "bottom")
 ```
 
-![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/weibull%20shapes-1.png)
+</details>
+
+![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/weibull%20shapes-1.png)<!-- -->
 
 <!-- Aside for other distributional options -->
 
@@ -373,10 +367,10 @@ ggplot(weib_dat, aes(t, f, colour = shape)) +
 Other common distributions, and how the Weibull compares
 </summary>
 
-| Distribution | $`\varepsilon`$ (on $`\log T`$) | What $`T`$ looks like | `dist =` |
+| Distribution | $\varepsilon$ (on $\log T$) | What $T$ looks like | `dist =` |
 |----|----|----|----|
-| Exponential | extreme value, $`\sigma = 1`$ | most relapses early; most spread out | `"exponential"` |
-| Weibull | extreme value | spread set by $`\sigma`$ | `"weibull"` |
+| Exponential | extreme value, $\sigma = 1$ | most relapses early; most spread out | `"exponential"` |
+| Weibull | extreme value | spread set by $\sigma$ | `"weibull"` |
 | Log-normal | normal | skewed, long right tail | `"lognormal"` |
 | Log-logistic | logistic | like log-normal, heavier tail | `"loglogistic"` |
 
@@ -433,17 +427,26 @@ ggplot() +
   theme(legend.position = "bottom")
 ```
 
-![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/KM%20vs%20all%20distributions-1.png)
+![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/KM%20vs%20all%20distributions-1.png)<!-- -->
 
 </details>
 
 ### Writing it up
+
+<details class="code-nonessential">
+
+<summary>
+
+Show code (optional)
+</summary>
 
 ``` r
 TR_gp <- round(exp(coef(weib_fit)[["groupmaintenance"]]), 2)
 TR_gp_lcb  <- round(exp(confint(weib_fit)[2,1]), 2)   # extract LCB
 TR_gp_ucb  <- round(exp(confint(weib_fit)[2,2]), 2)   # extract UCB
 ```
+
+</details>
 
 > Under a Weibull AFT model, time to relapse was longer on maintenance
 > therapy than placebo (time ratio 1.59, 95% CI 1.34 – 1.89), adjusted
@@ -486,6 +489,13 @@ round(med[2] / med[1], 2)   # ratio of medians = the time ratio for maintenance
 
 ### Checking the distribution: linearized plots
 
+<details class="code-nonessential">
+
+<summary>
+
+Show code (optional)
+</summary>
+
 ``` r
 base <- km_df(km_group) |>
   filter(time > 0, surv > 0, surv < 1) |>
@@ -503,9 +513,18 @@ ggplot(lin, aes(log_time, y, colour = strata)) +
   theme(legend.position = "bottom")
 ```
 
-![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/linearized%20KM%20plots-1.png)
+</details>
+
+![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/linearized%20KM%20plots-1.png)<!-- -->
 
 ### Checking the AFT assumption: is the ‘stretch’ the same throughout?
+
+<details class="code-nonessential">
+
+<summary>
+
+Show code (optional)
+</summary>
 
 ``` r
 # here we use Kaplan-Meier to estimate the per-group time-to-event ratio
@@ -557,7 +576,9 @@ ggplot(ratios, aes(100 * p, ratio)) +
        subtitle = "Bars: 95% bootstrap intervals (500 resamples within arm)")
 ```
 
-![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/percentile%20ratio%20plot-1.png)
+</details>
+
+![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/percentile%20ratio%20plot-1.png)<!-- -->
 
 Takeaway:
 
@@ -568,6 +589,13 @@ Takeaway:
 - Points **above 1**: maintenance delays relapse
 
 ### Does each arm need its own shape?
+
+<details class="code-nonessential">
+
+<summary>
+
+Show code (optional)
+</summary>
 
 ``` r
 # fit the same model, but update it to include the per-group strata term
@@ -583,6 +611,8 @@ df <- attr(logLik(weib_strat), "df") - attr(logLik(weib_fit), "df")
 p  <- pchisq(as.numeric(lr), df = df, lower.tail = FALSE)
 c(LR = as.numeric(lr), df = df, p = p)
 ```
+
+</details>
 
     ##         LR         df          p 
     ## 5.61669312 1.00000000 0.01779019
@@ -616,7 +646,7 @@ ggplot(cs_km, aes(time, -log(surv))) +
   labs(x = "Cox-Snell residual", y = "−log S(residual), from KM")
 ```
 
-![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/cox-snell%20residuals-1.png)
+![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/cox-snell%20residuals-1.png)<!-- -->
 
 If our model is correct, we should see the Cox-Snell residuals closely
 follow the 1:1 line. For much of our line this is the case, however, as
@@ -634,7 +664,7 @@ ggplot(data.frame(lp, dev), aes(lp, dev)) +
   labs(x = "Linear predictor (log time scale)", y = "Deviance residual")
 ```
 
-![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/survreg%20deviance%20residuals-1.png)
+![](ws5-parametric-and-accelerated-failure-time-models_files/figure-gfm/survreg%20deviance%20residuals-1.png)<!-- -->
 
 - Same reading as Part 4: look for outliers, not a pattern
 - `residuals(fit, type = "dfbeta")` works for `survreg` too
@@ -643,7 +673,7 @@ ggplot(data.frame(lp, dev), aes(lp, dev)) +
 
 ### Why make an assumption about the baseline?
 
-- The Cox model never estimates $`h_0(t)`$; that’s what makes it robust
+- The Cox model never estimates $h_0(t)$; that’s what makes it robust
 - Choosing a distribution gives you:
   - a **smooth** survival curve and hazard
   - **predicted times**: medians, percentiles
@@ -663,7 +693,7 @@ ggplot(data.frame(lp, dev), aes(lp, dev)) +
 - Parametric models choose a shape for the baseline: smooth curves,
   predicted times, extrapolation
 - `survreg()` fits **AFT** models: coefficients act on **log time**
-- **Time ratio** $`e^{\beta}`$ \> 1 = longer time to event; HR \< 1 =
+- **Time ratio** $e^{\beta}$ \> 1 = longer time to event; HR \< 1 =
   lower hazard
 - Choose the distribution with AIC **and** plots: KM overlay, Q–Q,
   Cox–Snell

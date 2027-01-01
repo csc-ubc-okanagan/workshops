@@ -594,14 +594,6 @@ html { scroll-behavior: smooth; }
           </div>
         </li>
         <li class="ws-item">
-          <span class="ws-item-title"></span>
-          <div class="ws-controls">
-            <details class="ws-desc"><summary>Description</summary><div class="ws-desc-body">Part 4 left us with a critical (and unresolved) question: What do we do when the proportional hazards assumption fails? One answer is to step outside the Cox framework altogether. This workshop introduces  survival models, which specify the exact shape of the hazard function using a chosen probability distribution (such as Weibull or exponential). Within this framework, we will focus on Accelerated Failure Time (AFT) models. AFT asks how a variable speeds up or slows down time to the event itself. Because AFT models completely bypass the proportional hazards assumption, they offer a valid alternative when your diagnostics flag a violation.</div></details>
-            <span class="ws-links"><a href="r-fundamentals/output/ws2-importing-data-flat.html">workshop page</a></span>
-
-          </div>
-        </li>
-        <li class="ws-item">
           <span class="ws-item-title">Part 6: Prediction</span>
           <div class="ws-controls">
             <details class="ws-desc"><summary>Description</summary><div class="ws-desc-body">It has been asserted that the utility of any given model is best measured by how well it predicts data it has not yet seen. In this final workshop, we take this assertion seriously and ask: how well do our models predict outcomes for new individuals? We shift from describing and explaining the data used to build a model, to evaluating a model's ability to generalize beyond it. In the process we introduce two complementary ways to assess model predictions: discrimination (the model's ability to correctly rank risk among individuals) and calibration (the model's ability to accurately predict survival probabilities).</div></details>

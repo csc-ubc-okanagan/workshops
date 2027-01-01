@@ -2,7 +2,7 @@
 title: "Time-to-Event (Survival) Analysis in R (Part 5): Parametric and Accelerated Failure Time Models"
 output:
   md_document:
-    variant: gfm-raw_html
+    variant: gfm-tex_math_gfm+tex_math_dollars
     preserve_yaml: false
     pandoc_args: ["--lua-filter=flat.lua"]
   html_document:
@@ -27,6 +27,22 @@ suppressPackageStartupMessages({
 })
 
 options(tidyverse.quiet = TRUE)
+```
+```{r}
+#| label: setup hooks
+#| include: FALSE
+
+local({
+  default_source <- knitr::knit_hooks$get("source")
+  knitr::knit_hooks$set(source = function(x, options) {
+    out <- default_source(x, options)
+    if (isFALSE(options$essential)) {
+      paste0('\n\n<details class="code-nonessential">',
+             '<summary>Show code (optional)</summary>\n\n',
+             out, '\n\n</details>\n\n')
+    } else out
+  })
+})
 ```
 
 ```{r}
@@ -58,7 +74,7 @@ analysis_pos <- analysis |> filter(time > 0)
 
 ```{css}
 #| label: set up CSS
-#| essential: false
+#| echo: false
 
 .aside-box {
   padding: 15px;
@@ -107,11 +123,7 @@ details.code-nonessential[open] > summary {
 }
 ```
 
-<button id="toggle-optional-code">
-
-Show all optional code
-
-</button>
+<button id="toggle-optional-code">Show all optional code</button>
 
 ```{=html}
 <script>

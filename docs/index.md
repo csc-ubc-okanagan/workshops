@@ -589,6 +589,15 @@ html { scroll-behavior: smooth; }
           <span class="ws-item-title">Part 5: Parametric and Accelerated Failure Time Models</span>
           <div class="ws-controls">
             <details class="ws-desc"><summary>Description</summary><div class="ws-desc-body">Part 4 left us with a critical (and unresolved) question: What do we do when the proportional hazards assumption fails? One answer is to step outside the Cox framework altogether. This workshop introduces  survival models, which specify the exact shape of the hazard function using a chosen probability distribution (such as Weibull or exponential). Within this framework, we will focus on Accelerated Failure Time (AFT) models. AFT asks how a variable speeds up or slows down time to the event itself. Because AFT models completely bypass the proportional hazards assumption, they offer a valid alternative when your diagnostics flag a violation.</div></details>
+            <span class="ws-links"><a href="survival/ws5-parametric-and-accelerated-failure-time-models.html">workshop page</a></span>
+          </div>
+        </li>
+        <li class="ws-item">
+          <span class="ws-item-title"></span>
+          <div class="ws-controls">
+            <details class="ws-desc"><summary>Description</summary><div class="ws-desc-body">Part 4 left us with a critical (and unresolved) question: What do we do when the proportional hazards assumption fails? One answer is to step outside the Cox framework altogether. This workshop introduces  survival models, which specify the exact shape of the hazard function using a chosen probability distribution (such as Weibull or exponential). Within this framework, we will focus on Accelerated Failure Time (AFT) models. AFT asks how a variable speeds up or slows down time to the event itself. Because AFT models completely bypass the proportional hazards assumption, they offer a valid alternative when your diagnostics flag a violation.</div></details>
+            <span class="ws-links"><a href="r-fundamentals/output/ws2-importing-data-flat.html">workshop page</a></span>
+
           </div>
         </li>
         <li class="ws-item">

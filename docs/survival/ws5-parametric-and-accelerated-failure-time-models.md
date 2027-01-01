@@ -182,6 +182,8 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
 
 </details>
 
+<div class="intro-box">
+
 **Where we left off:**
 
 - *Cox model* $h(t \mid x) = h_0(t)\, e^{\beta x}$
@@ -193,6 +195,8 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
 1.  **Parametric** models: choose a shape for $h_0(t)$
 2.  **Accelerated Failure Time (AFT)** models: effects on *time*, not on
     hazard
+
+</div>
 
 ## Part A: Accelerated Failure Time (AFT) models
 

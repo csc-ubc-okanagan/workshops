@@ -29,6 +29,23 @@ document.addEventListener('DOMContentLoaded', function () {
 ```
 
 ```{r}
+#| label: setup hooks
+#| include: FALSE
+
+local({
+  default_source <- knitr::knit_hooks$get("source")
+  knitr::knit_hooks$set(source = function(x, options) {
+    out <- default_source(x, options)
+    if (isFALSE(options$essential)) {
+      paste0('\n\n```{=html}\n<details class="code-nonessential" markdown="1">',
+             '<summary>Show code (optional)</summary>\n```\n\n',
+             out, '\n\n```{=html}\n</details>\n```\n\n')
+    } else out
+  })
+})
+```
+
+```{r}
 #| label: load packages and setup
 #| essential: FALSE
 #| message: false
@@ -46,22 +63,6 @@ suppressPackageStartupMessages({
 })
 
 options(tidyverse.quiet = TRUE)
-```
-```{r}
-#| label: setup hooks
-#| include: FALSE
-
-local({
-  default_source <- knitr::knit_hooks$get("source")
-  knitr::knit_hooks$set(source = function(x, options) {
-    out <- default_source(x, options)
-    if (isFALSE(options$essential)) {
-      paste0('\n\n<details class="code-nonessential">',
-             '<summary>Show code (optional)</summary>\n\n',
-             out, '\n\n</details>\n\n')
-    } else out
-  })
-})
 ```
 
 
@@ -199,7 +200,9 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
                  biomarker = median(analysis_pos$biomarker))
 ```
 
-::: {.intro-box markdown="1"}
+```{=html}
+<div class="intro-box" markdown="1">
+```
 
 **Where we left off:**
 
@@ -212,7 +215,9 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
   1.  **Parametric** models: choose a shape for $h_0(t)$
   2.  **Accelerated Failure Time (AFT)** models: effects on *time*, not on hazard
 
-:::
+```{=html}
+</div>
+```
 
 # Part A: Accelerated Failure Time (AFT) models
 
@@ -357,8 +362,10 @@ ggplot(weib_dat, aes(t, f, colour = shape)) +
 
 <!-- Aside for other distributional options -->
 
-<details class="aside-box">
+```{=html}
+<details class="aside-box" markdown="1">
 <summary class="aside-box-title">Other common distributions, and how the Weibull compares</summary>
+```
 
 | Distribution | $\varepsilon$ (on $\log T$) | What $T$ looks like                      | `dist =`        |
 |--------------|-----------------------------|------------------------------------------|-----------------|
@@ -416,7 +423,9 @@ ggplot() +
   theme(legend.position = "bottom")
 ```
 
+```{=html}
 </details>
+```
 
 ## Writing it up
 

@@ -14,6 +14,8 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
+<details class="code-nonessential" markdown="1"><summary>Show code (optional)</summary>
+
 ``` r
 knitr::opts_chunk$set(echo = TRUE,
                       eval = TRUE,
@@ -29,12 +31,9 @@ suppressPackageStartupMessages({
 options(tidyverse.quiet = TRUE)
 ```
 
-<details class="code-nonessential" markdown="1">
+</details>
 
-<summary>
-
-Show code (optional)
-</summary>
+<details class="code-nonessential" markdown="1"><summary>Show code (optional)</summary>
 
 ``` r
 survdat   <- readRDS("./survival_workshop_data.rds")
@@ -44,12 +43,7 @@ raw       <- survdat$raw
 
 </details>
 
-<details class="code-nonessential" markdown="1">
-
-<summary>
-
-Show code (optional)
-</summary>
+<details class="code-nonessential" markdown="1"><summary>Show code (optional)</summary>
 
 ``` r
 analysis <- raw |>
@@ -122,12 +116,7 @@ details.code-nonessential[open] > summary {
 }
 </style>
 
-<details class="code-nonessential" markdown="1">
-
-<summary>
-
-Show code (optional)
-</summary>
+<details class="code-nonessential" markdown="1"><summary>Show code (optional)</summary>
 
 ``` r
 km_df <- function(fit) {
@@ -145,12 +134,7 @@ km_df <- function(fit) {
 
 </details>
 
-<details class="code-nonessential" markdown="1">
-
-<summary>
-
-Show code (optional)
-</summary>
+<details class="code-nonessential" markdown="1"><summary>Show code (optional)</summary>
 
 ``` r
 full_mod  <- as.formula("Surv(time, status) ~ group + I(age / 10) + sex + stage + log2(biomarker)")
@@ -181,7 +165,7 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
 
 </details>
 
-<div class="intro-box" data-markdown="1">
+<div class="intro-box" markdown="1">
 
 **Where we left off:**
 
@@ -189,7 +173,7 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
   - $h_0(t)$ **left unspecified**
 - Checking modelling assumptions esp. **proportional hazards**
 
-#### Roadmap 📍
+#### Roadmap 🗾
 
 1.  **Parametric** models: choose a shape for $h_0(t)$
 2.  **Accelerated Failure Time (AFT)** models: effects on *time*, not on
@@ -323,12 +307,7 @@ same for every patient ($k = 1/\sigma$):
 - $k > 1$: relapses cluster around a typical time; the larger $k$, the
   tighter
 
-<details class="code-nonessential" markdown="1">
-
-<summary>
-
-Show code (optional)
-</summary>
+<details class="code-nonessential" markdown="1"><summary>Show code (optional)</summary>
 
 ``` r
 # one patient profile: placebo, 60, female, stage II, median biomarker
@@ -364,11 +343,7 @@ ggplot(weib_dat, aes(t, f, colour = shape)) +
 <!-- Aside for other distributional options -->
 
 <details class="aside-box" markdown="1">
-
-<summary class="aside-box-title">
-
-Other common distributions, and how the Weibull compares
-</summary>
+<summary class="aside-box-title">Other common distributions, and how the Weibull compares</summary>
 
 | Distribution | $\varepsilon$ (on $\log T$) | What $T$ looks like | `dist =` |
 |----|----|----|----|
@@ -436,12 +411,7 @@ ggplot() +
 
 ### Writing it up
 
-<details class="code-nonessential" markdown="1">
-
-<summary>
-
-Show code (optional)
-</summary>
+<details class="code-nonessential" markdown="1"><summary>Show code (optional)</summary>
 
 ``` r
 TR_gp <- round(exp(coef(weib_fit)[["groupmaintenance"]]), 2)
@@ -492,12 +462,7 @@ round(med[2] / med[1], 2)   # ratio of medians = the time ratio for maintenance
 
 ### Checking the distribution: linearized plots
 
-<details class="code-nonessential" markdown="1">
-
-<summary>
-
-Show code (optional)
-</summary>
+<details class="code-nonessential" markdown="1"><summary>Show code (optional)</summary>
 
 ``` r
 base <- km_df(km_group) |>
@@ -522,12 +487,7 @@ ggplot(lin, aes(log_time, y, colour = strata)) +
 
 ### Checking the AFT assumption: is the ‘stretch’ the same throughout?
 
-<details class="code-nonessential" markdown="1">
-
-<summary>
-
-Show code (optional)
-</summary>
+<details class="code-nonessential" markdown="1"><summary>Show code (optional)</summary>
 
 ``` r
 # here we use Kaplan-Meier to estimate the per-group time-to-event ratio
@@ -593,12 +553,7 @@ Takeaway:
 
 ### Does each arm need its own shape?
 
-<details class="code-nonessential" markdown="1">
-
-<summary>
-
-Show code (optional)
-</summary>
+<details class="code-nonessential" markdown="1"><summary>Show code (optional)</summary>
 
 ``` r
 # fit the same model, but update it to include the per-group strata term

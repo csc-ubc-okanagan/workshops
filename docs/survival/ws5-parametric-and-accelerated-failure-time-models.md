@@ -11,15 +11,11 @@ suppressPackageStartupMessages({
   library(ggplot2)   # for plotting
   library(patchwork) # for side-by-side plots
 })
-```
 
-    ## Warning: package 'dplyr' was built under R version 4.6.1
-
-``` r
 options(tidyverse.quiet = TRUE)
 ```
 
-<details class="code-nonessential">
+<details class="code-nonessential" markdown="1">
 
 <summary>
 
@@ -34,7 +30,7 @@ raw       <- survdat$raw
 
 </details>
 
-<details class="code-nonessential">
+<details class="code-nonessential" markdown="1">
 
 <summary>
 
@@ -103,13 +99,16 @@ details.code-nonessential[open] > summary {
   color: inherit;
   cursor: pointer;
 }
+.intro-box {
+  background-color: #f0f4f8;
+  border-left: 5px solid #2c7bb6;
+  padding: 15px 20px;
+  margin-bottom: 20px;
+  border-radius: 4px;
+}
 </style>
 
-<button id="toggle-optional-code">
-
-Show all optional code
-</button>
-
+<button id="toggle-optional-code">Show all optional code</button>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   var btn = document.getElementById('toggle-optional-code');
@@ -123,7 +122,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-<details class="code-nonessential">
+<details class="code-nonessential" markdown="1">
 
 <summary>
 
@@ -146,7 +145,7 @@ km_df <- function(fit) {
 
 </details>
 
-<details class="code-nonessential">
+<details class="code-nonessential" markdown="1">
 
 <summary>
 
@@ -182,7 +181,7 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
 
 </details>
 
-<div class="intro-box">
+<div class="intro-box" data-markdown="1">
 
 **Where we left off:**
 
@@ -190,7 +189,7 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
   - $h_0(t)$ **left unspecified**
 - Checking modelling assumptions esp. **proportional hazards**
 
-#### Roadmap 🗾
+#### Roadmap 📍
 
 1.  **Parametric** models: choose a shape for $h_0(t)$
 2.  **Accelerated Failure Time (AFT)** models: effects on *time*, not on
@@ -324,7 +323,7 @@ same for every patient ($k = 1/\sigma$):
 - $k > 1$: relapses cluster around a typical time; the larger $k$, the
   tighter
 
-<details class="code-nonessential">
+<details class="code-nonessential" markdown="1">
 
 <summary>
 
@@ -364,7 +363,7 @@ ggplot(weib_dat, aes(t, f, colour = shape)) +
 
 <!-- Aside for other distributional options -->
 
-<details class="aside-box">
+<details class="aside-box" markdown="1">
 
 <summary class="aside-box-title">
 
@@ -437,7 +436,7 @@ ggplot() +
 
 ### Writing it up
 
-<details class="code-nonessential">
+<details class="code-nonessential" markdown="1">
 
 <summary>
 
@@ -493,7 +492,7 @@ round(med[2] / med[1], 2)   # ratio of medians = the time ratio for maintenance
 
 ### Checking the distribution: linearized plots
 
-<details class="code-nonessential">
+<details class="code-nonessential" markdown="1">
 
 <summary>
 
@@ -523,7 +522,7 @@ ggplot(lin, aes(log_time, y, colour = strata)) +
 
 ### Checking the AFT assumption: is the ‘stretch’ the same throughout?
 
-<details class="code-nonessential">
+<details class="code-nonessential" markdown="1">
 
 <summary>
 
@@ -594,7 +593,7 @@ Takeaway:
 
 ### Does each arm need its own shape?
 
-<details class="code-nonessential">
+<details class="code-nonessential" markdown="1">
 
 <summary>
 

@@ -14,6 +14,8 @@ output:
 ```{r}
 #| label: load packages and setup
 #| essential: FALSE
+#| message: false
+#| warning: false
 
 knitr::opts_chunk$set(echo = TRUE,
                       eval = TRUE,
@@ -121,11 +123,17 @@ details.code-nonessential[open] > summary {
   color: inherit;
   cursor: pointer;
 }
+.intro-box {
+  background-color: #f0f4f8;
+  border-left: 5px solid #2c7bb6;
+  padding: 15px 20px;
+  margin-bottom: 20px;
+  border-radius: 4px;
+}
 ```
 
-<button id="toggle-optional-code">Show all optional code</button>
-
 ```{=html}
+<button id="toggle-optional-code">Show all optional code</button>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   var btn = document.getElementById('toggle-optional-code');
@@ -187,7 +195,7 @@ nd <- data.frame(group     = factor(levels(analysis_pos$group), levels = levels(
                  biomarker = median(analysis_pos$biomarker))
 ```
 
-::: intro-box
+::: {.intro-box markdown="1"}
 
 **Where we left off:**
 

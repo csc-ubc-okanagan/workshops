@@ -1,7 +1,14 @@
 ---
 title: "Time-to-Event (Survival) Analysis in R (Part 3): Cox Proportional Hazards Models"
-format: revealjs
-editor: visual
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    self_contained: true
+  md_document:
+    variant: gfm-raw_html
+    preserve_yaml: false
+    pandoc_args: ["--lua-filter=flat.lua"]
 ---
 
 ```{r}
@@ -16,10 +23,109 @@ suppressPackageStartupMessages({
   library(survival)  # for survival modelling
   library(dplyr)     # for data wrangling
   library(ggplot2)   # for plotting
+  library(emoji)     # as always very important
   library(patchwork) # for side-by-side plots
+  library(DiagrammeR)
 })
 
 options(tidyverse.quiet = TRUE)
+```
+
+```{r}
+#| label: setup and load packages
+#| include: FALSE
+
+theme_set(theme_minimal(base_size = 13))
+set.seed(2026)       # for reproducibility purposes
+
+# Custom chunk option `essential`: chunks marked `#| essential: false` have
+# their source code folded into a collapsible <details> box (output still shows).
+local({
+  default_source <- knitr::knit_hooks$get("source")
+  knitr::knit_hooks$set(source = function(x, options) {
+    out <- default_source(x, options)
+    if (isFALSE(options$essential)) {
+      paste0(
+        '\n\n<details class="code-nonessential">',
+        '<summary>Show code (optional)</summary>\n\n',
+        out,
+        '\n\n</details>\n\n'
+      )
+    } else {
+      out
+    }
+  })
+})
+```
+
+```{css}
+#| echo: false
+.aside-box {
+  padding: 15px;
+  margin: 10px 0;
+  border-left: 5px solid #3b82f6;
+  background-color: rgba(59, 130, 246, 0.10);
+  border-radius: 4px;
+  color: inherit;
+}
+.aside-box-title {
+  font-weight: bold;
+  color: #3b82f6;
+  margin-top: 0;
+  cursor: pointer;
+}
+details.aside-box {
+  padding: 8px 15px;
+}
+details.aside-box[open] > summary {
+  margin-bottom: 10px;
+}
+details.code-nonessential {
+  margin: 10px 0;
+  border-left: 5px solid #9ca3af;
+  background-color: rgba(156, 163, 175, 0.08);
+  border-radius: 4px;
+  padding: 4px 12px;
+}
+details.code-nonessential > summary {
+  cursor: pointer;
+  font-size: 0.9em;
+  color: #6b7280;
+  font-weight: bold;
+}
+details.code-nonessential[open] > summary {
+  margin-bottom: 6px;
+}
+#toggle-optional-code {
+  font-size: 0.85em;
+  padding: 4px 10px;
+  border: 1px solid #9ca3af;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+```
+
+<button id="toggle-optional-code">
+
+Show all optional code
+
+</button>
+
+```{=html}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var btn = document.getElementById('toggle-optional-code');
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    var blocks = document.querySelectorAll('details.code-nonessential');
+    var openAll = Array.prototype.some.call(blocks, function (d) { return !d.open; });
+    blocks.forEach(function (d) { d.open = openAll; });
+    btn.textContent = openAll ? 'Hide optional code' : 'Show all optional code';
+  });
+});
+</script>
 ```
 
 ```{r}
@@ -48,105 +154,302 @@ analysis <- analysis |>
          stage = factor(stage, levels = c("I", "II", "III")))
 ```
 
-## Where we left off
 
-- Kaplan-Meier **describes** survival
-- The log-rank test **compares** survival curves
-- Neither tells us about the effect of our dependent variables:
-  - **By how much** do the groups differ?
-  - What if patients also differ in age, stage, biomarker...?
+```{r}
+#| label: helper-functions
+
+# one row per time point (events AND censorings), plus a starting row at time 0
+km_df <- function(fit) {
+  s <- summary(fit, censored = TRUE)
+  strata <- if (is.null(s$strata)) "All patients" else sub(".*=", "",
+                                                           as.character(s$strata))
+  d <- data.frame(time = s$time,               # time from start
+                  surv = s$surv,               # survival prob
+                  lower = s$lower,             # lower CI
+                  upper = s$upper,             # upper CI
+                  n.risk = s$n.risk,           # number at risk
+                  n.event = s$n.event,         # number of events at time (t)
+                  n.censor = s$n.censor,       # number censored
+                  strata = strata)
+  # initialize start at time zero; survival of 1
+  start <- data.frame(time = 0,
+                      surv = 1,
+                      lower = 1,
+                      upper = 1,
+                      n.risk = NA_integer_,
+                      n.event = 0,
+                      n.censor = 0,
+                      strata = unique(strata))
+  bind_rows(start, d) |> arrange(strata, time)
+}
+
+# Kernel-smoothed hazard from the Nelson-Aalen increments d_j / n_j.
+# H and S are integrated from the smoothed h, so the three always agree.
+smooth_haz <- function(dat, b = 4,
+                       grid = seq(0, max(analysis$time), length.out = 400)) {
+  fit  <- survfit(Surv(time, status) ~ 1, data = dat) # fit null hazard model
+  ev   <- fit$n.event > 0                  # make filter for events occurred
+  tj   <- fit$time[ev]                     # get only times where an event happened
+  dH   <- fit$n.event[ev] / fit$n.risk[ev] # calculate hazard: d_j / n_j
+  # calculate KDE esimator to smoothe 
+  epan <- function(u) 0.75 * (1 - u^2) * (abs(u) <= 1)
+  # smoothed hazard: weighted sum of nearby jumps d_j / n_j, per month
+  h <- vapply(grid, \(t) sum(epan((t - tj) / b) * dH) / b, numeric(1))
+  # take the integral of h over 0, t
+  H <- c(0, cumsum(diff(grid) * (head(h, -1) + tail(h, -1)) / 2))
+  data.frame(time = grid, h = h, H = H, S = exp(-H))
+}
+```
+```{css, echo=FALSE}
+.intro-box {
+  background-color: #f0f4f8; /* Soft blue-gray background */
+  border-left: 5px solid #2c7bb6; /* Darker accent border on the left */
+  padding: 15px 20px;
+  margin-bottom: 20px;
+  border-radius: 4px;
+}
+```
+
+::: intro-box
+
+### Roadmap `r emoji::emoji('map')`
+
+**Where we left off:**
+
+- **Kaplan-Meier** describes survival curves
+- **Log-rank tests** compare survival across groups
+
+**limitation:** Neither tells us *by how much* groups differ, nor can they
+account for other **covariates** (e.g., age, disease stage, or biomarkers).
+
+**Today's goal:** Introduce a regression model that handles all of
+this—the **Cox Proportional Hazards (Cox-PH) model**.
+:::
 
 ::: notes
 In the previous lecture we looked at Kaplan-Meier (KM) curves. We discussed
 that these curves *describe* a survival curve (the probability of surviving
-past time $t$ given that you have survived up to that point). The log-rank 
-test 
+past time $t$ given that you have survived up to that point) and the log-rank
+test can tell us wheher or not group differences are signifcant, but neither
+KM or the log-rank test can tell us anything about effect size (or by how much
+one group is from one another). Today we will ammeliorate that problem by
+introducing the Cox proportional hazards model (Cox-PH).
 :::
 
-## From survival to hazard
+## From waiting times to hazard
 
-- **Survival** $S(t)$: probability of being event-free past time $t$
-- **Instantaneous hazard** $h(t)$: the risk of the event at $t$, **given** 
-you've made it to $t$
-- **Cumulative hazard** $H(t)$: the cumulative probability of subjects
-experiencing the event up to a give time $t$
+At its core, survival analysis is about modeling $T$—the
+**distribution of waiting times** until an event occurs (Rodríguez 2007).
+Because we rarely observe complete waiting times for every unit in a sample,
+observations of $T$ are often incomplete (**censored**). Modeling $T$ directly
+under censoring—such as in Accelerated Failure Time (AFT) models—requires
+strong (parametric) assumptions about the exact shape of the waiting-time
+distribution. Instead, we often describe the distribution of $T$ through three
+mathematically equivalent functions that allow us to handle censoring with
+(fewer) assumptions:
 
+- **Instantaneous hazard** $h(t)$: The immediate *speed* or *intensity* of the
+event occurring right at time $t$, **given** the waiting time has already
+reached $t$ (a **rate**, not a probability—think of it like a
+speedometer reading).
 
-## Instantaneous to cumulative hazard
+- **Cumulative hazard** $H(t)$: The total risk accumulated over the waiting
+period from $0$ to $t$ (like the odometer reading on that speedometer—it can
+exceed $1$ and represents the expected number of events if the risk were
+repeatable).
+
+- **Survival** $S(t) = P(T \ge t)$: The probability that the waiting time
+is at least $t$ (i.e., the event has not happened yet—simply $1 - F(t)$).
+
+```{r hazard-flowchart, echo=FALSE}
+library(DiagrammeR)
+
+mermaid('
+graph TD
+    A["Instantaneous hazard h(t)<br>(immediate rate at time t, given survival so far)"] -->|integrate over 0 to t| B["Cumulative hazard H(t)<br>(total risk accumulated from 0 to t)"]
+    B -->|"exp(-H(t))"| C["Survival S(t)<br>(probability the event hasn\'t happened by t)"]
+    C -->|"-log(S(t))"| B
+    B -->|"d/dt H(t)"| A
+    C -.->|"-d/dt log(S(t))"| A
+', height = 420)
+```
+
+<details class="aside-box">
+
+<summary class="aside-box-title">
+
+Aside: mathematically linking survival, hazard, and cumulative hazard
+
+</summary>
+
+Why does $h(t)$ equal $-\frac{d}{dt}\log S(t)$? Because the
+**relative rate of loss** in a population is the number of people experiencing
+the event right now, $-S'(t)$, divided by the number of people still at risk,
+$S(t)$:
+
+$$
+h(t) = \frac{\text{rate of loss}}{\text{proportion still at risk}} = -\frac{S'(t)}{S(t)} = -\frac{d}{dt}\log S(t)
+$$
+
+Integrating that instantaneous risk from the start ($0$) up to time $t$ gives the **cumulative hazard**:
 
 $$
 \begin{aligned}
-h(t) &= \frac{\text{rate at which survival declines}}{\text{proportion still surviving}}
-      = -\frac{S'(t)}{S(t)}
-      = -\frac{d}{dt}\log S(t) \\[6pt]
-H(t) &= \int_0^{t} h(u)\,du = -\log S(t) \\[6pt]
-S(t) &= e^{-H(t)}
+\begin{split}
+&H(t) = \int_0^t h(u)\,du =  \\
+&= -\log S(t)
+\end{split}
 \end{aligned}
 $$
 
-## Calculating cumulative hazard
+Solving for $S(t)$ shows that survival decays exponentially as cumulative hazard
+builds up:
+
+$$
+S(t) = e^{-H(t)}
+$$
+
+</details>
+
+## Hazard, cumulative hazard and survival
 
 ```{r}
-#| label: cumulative hazard by group
+#| label: hazard cumhaz survival
 #| echo: false
 #| fig-width: 10
-#| fig-height: 5
+#| fig-height: 7
 
-km_group  <- survfit(Surv(time, status) ~ group, data = analysis)
-cumhaz_df <- km_df(km_group) |>
-  mutate(cumhaz = -log(surv)) |>
-  filter(is.finite(cumhaz))
+grp    <- "placebo" # look at placebo hazard
+t_star <- 50        # time to evaluate at
+col    <- "#d6604d" # set curve and fill colour
 
-ggplot(cumhaz_df, aes(time, cumhaz, colour = strata)) +
-  geom_step(linewidth = 1) +
-  scale_colour_manual(values = c("#d6604d", "#4393c3")) +
-  coord_cartesian(xlim = c(0, max(analysis$time))) +
-  labs(x = "Months since study entry",
-       y = "Cumulative hazard  H(t) = −log S(t)",
-       colour = NULL,
-       title = "Risk accumulated over follow-up",
-       subtitle = "Slope (derivative) at any point is the instantaneous hazard") +
-  theme(legend.position = "bottom")
+dat <- filter(analysis, group == grp) # filter to placebo
+sm  <- smooth_haz(dat)                # call smooth hazard
+fit <- survfit(Surv(time, status) ~ 1, data = dat)
+stp <- data.frame(time = c(0, fit$time), # get all available times
+                  na_H = c(0, cumsum(fit$n.event / fit$n.risk)),
+                  km_S = c(1, fit$surv)) # get Kaplan-Meier curve
+
+at  <- sm[which.min(abs(sm$time - t_star)), ]
+
+p_h <- ggplot(sm, aes(time, h)) +
+  geom_area(data = filter(sm, time <= t_star), fill = col, alpha = 0.3) +
+  geom_line(colour = col, linewidth = 1) +
+  geom_point(data = at, colour = col, size = 3) +
+  annotate("text", x = t_star / 2, y = at$h / 3, label = "shaded area = H(t*)") +
+  labs(x = NULL, y = "h(t)")
+
+p_H <- ggplot(sm, aes(time, H)) +
+  geom_step(data = stp, aes(time, na_H), colour = "grey65") +
+  geom_line(colour = col, linewidth = 1) +
+  geom_segment(data = at, aes(x = time - 6, xend = time + 6,
+                              y = H - 6 * h, yend = H + 6 * h),
+               linetype = "dashed") +
+  geom_point(data = at, colour = col, size = 3) +
+  annotate("text", x = t_star + 7, y = at$H, label = "slope = h(t*)", hjust = 0) +
+  labs(x = NULL, y = "H(t)")
+
+p_S <- ggplot(sm, aes(time, S)) +
+  geom_step(data = stp, aes(time, km_S), colour = "grey65") +
+  geom_line(colour = col, linewidth = 1) +
+  geom_point(data = at, colour = col, size = 3) +
+  annotate("text", x = t_star + 1, y = at$S, label = "S(t*) = exp(-H(t*))",
+           hjust = 0, vjust = -1) +
+  scale_y_continuous(limits = c(0, 1)) +
+  labs(x = "Months since study entry", y = "S(t)")
+
+(p_h / p_H / p_S) +
+  plot_annotation(
+    title    = paste0("Placebo group, at t* = ", t_star, " months"),
+    subtitle = "Grey: raw Nelson-Aalen and Kaplan-Meier steps. Colour: smoothed.") &
+  geom_vline(xintercept = t_star, linetype = "dotted") &
+  coord_cartesian(xlim = c(0, max(analysis$time)))
 ```
 
 ::: notes
-TODO: Link to Part 2: d_j / n_j at each event time is a raw estimate of the
-hazard. Survival goes down as hazard accumulates.
+Top: the hazard, the speedometer. The dot is the speed at $t^\ast$. The shaded area is everything accumulated up to $t^\ast$.
+Middle: the cumulative hazard, the odometer. Its height at $t^\ast$ equals that shaded area, and its slope there equals the speed.
+Bottom: survival. Plug the odometer reading in: $S(t^\ast) = exp(-H(t^\ast))$.
+Grey steps are the raw estimates from Part 2: Nelson-Aalen adds up $d_j / n_j$, and KM. The smooth curves follow them closely.
+The smoothing bandwidth ($b = 4$ months) is a choice. Estimates near time 0 and at the far right, where few patients remain at risk, are less reliable.
 :::
 
-## What "proportional" means
+What to notice:
+  
+  * Cumulative hazard ($H(t)$) $\frac{d_j}{n_j}$ $\frac{\text{number at riskbefore} \ t_j}{\text{number of events at} \ t_j}$ 
 
-$$h(t \mid x) = h_0(t)\, e^{\beta x}$$
-- $h(t \mid x)$ the instantaneous hazard at time $t$ given some covariates $x$
-product of:
-  - $h_0(t)$: the **baseline hazard**, the hazard when $x = 0$ (the reference
-  group) AND
-  - $e^{\beta x}$: how much the covariates $x$ multiply the baseline $h_0(t)$
-- curves can have any shape
-  - upshot: one is always a fixed multiple of the other and so are
-  *proportional*
+::: notes
+Link to Part 2: at each event time, d_j / n_j (events divided by the number
+at risk) is a raw estimate of the hazard at that moment. Adding these up over
+time gives the Nelson-Aalen estimate of the cumulative hazard (solid lines).
 
-## How Cox fits the model: risk sets again
+H(t) only ever goes up. The steeper the curve, the higher the
+hazard over that stretch. Flat stretches mean no events. It isn't a probability
+and can exceed 1.
+:::
 
-- At each event time: of everyone **at risk**, how likely was it that
-*this* person had the event, given their covariates?
+## Comparing hazards between groups
+
+```{r}
+#| label: hazard ratio over time
+#| echo: false
+#| fig-width: 10
+#| fig-height: 6
+
+haz_both <- bind_rows(lapply(levels(analysis$group), \(g)
+  smooth_haz(filter(analysis, group == g)) |> mutate(strata = g)))
+
+t_max <- quantile(analysis$time, 0.9)  # drop the sparse right tail
+ratio <- data.frame(
+  time  = haz_both$time[haz_both$strata == "placebo"],
+  ratio = haz_both$h[haz_both$strata == "maintenance"] /
+          haz_both$h[haz_both$strata == "placebo"]
+) |> filter(is.finite(ratio), time > 4, time < t_max)
+
+p1 <- ggplot(filter(haz_both, time < t_max), aes(time, h, colour = strata)) +
+  geom_line(linewidth = 1) +
+  scale_colour_manual(values = c(placebo = "#d6604d", maintenance = "#4393c3")) +
+  labs(x = NULL, y = "h(t)", colour = NULL) +
+  theme(legend.position = "top")
+
+p2 <- ggplot(ratio, aes(time, ratio)) +
+  geom_line(linewidth = 1) +
+  geom_hline(yintercept = 1, linetype = "dashed") +
+  scale_y_log10() +
+  labs(x = "Months since study entry", y = "maintenance / placebo\n(log scale)")
+
+p1 / p2
+```
+
+::: notes
+The two hazards have different shapes over time, but look at their ratio. If it is roughly flat, a single number summarises the treatment effect at every point in follow-up. That is the idea behind the Cox model. It is noisy at the edges, where few patients are left at risk, so look for a trend, not wiggles.
+:::
+
+## Hazard regression: Cox-PH
+
+- Cox-PH models instantaneous hazard given some predictors ($h(t \vert X)$)
+- Explicitly Cox-PH models $\log h(t \mid x) = \log h_0(t) + \beta x$
+- We use the $log$ link primarily because we want to leave the baseline hazard
+$h_0(t)$ unestimated and free to *wiggle*
+- $h_0$ cancels in the likelihood function
+- $\beta x$ shifts that curve **up or down by the same amount at every $t$**
+- **Consequence**: Covariates cannot change the shape of the hazard curve
+over time (proportional hazards).
+
+
+## How Cox fits the model
+
+- At each event time: of everyone **at risk**, how likely was it that *this*
+person had the event, given their covariates?
 - Multiply over event times the **partial likelihood**
-- $h_0(t)$ cancels out, which is why we never have to specify it
-
-$$
-\begin{aligned}
-L_i(\beta) &= \frac{h_0(t_i)\, e^{\beta x_i}}{\sum_{j \in R(t_i)} h_0(t_i)\, e^{\beta x_j}}
-            = \frac{e^{\beta x_i}}{\sum_{j \in R(t_i)} e^{\beta x_j}} \\[8pt]
-\end{aligned}
-$$
 
 ::: notes
 When working with Cox-PH models we never estimate the baseline hazard $h_0$
 directly; instead, we calculate the partial likelihood ($\mathcal{L}_i(\beta)$).
 This is simply the relative probability of an individual $i$ with given
-covariates $x_i$ of experiencing the event at time $t$. NOtice that this is just
-the ratio between the multiplier $e^{\beta x_i}$ and the others in the risk 
-set.
+covariates $x_i$ of experiencing the event at time $t$. Notice that this is
+just the ratio between the multiplier $e^{\beta x_i}$ and the others in the
+risk set.
 :::
 
 ## One covariate: treatment group
@@ -158,23 +461,7 @@ summary(cox_group)
 ```
 
 ::: notes
-Now that we've touched on the background material needed to understand CoxPH
-models let's actually start looking at (and interpreting) some output. First,
-the `coef`. This is on the scale and is 
-log($\frac{h_{\text{maintenance}}}{h_{\text{placebo}}}$). It can be interpreted
-as showing that our intervention (maintenance) decreased the risk of 
-experiencing the event (given the negative sign of the coefficient), but not 
-too much more than than that (easily anyway). To get a real sense of how much
-our intervention affected the probability of relapse, we can look one output 
-to the right `exp(coef)`. This is the exponentiated version of the hazard 
-ratio seen to the left. Recall that the null hypothesis for this statistical
-test predicts that there should be no effect of the treatment (maintenance) 
-on the hazard so the ratio $\frac{h_{\text{maintenance}}}{h_{\text{placebo}}}$
-is 1 by our null hypothesis. So,
-$\frac{h_{\text{maintenance}}}{h_{\text{placebo}}} < 1$ implies that our
-treatment decreased the hazard. To see by how much we need subtract this ratio
-from 1 which leads to a 46% reduction in the hazard (or instantaneous rate) of
-relapse.
+Now that we've touched on the background material needed to understand CoxPH models let's actually start looking at (and interpreting) some output. First, the `coef`. This is on the scale and is log($\frac{h_{\text{maintenance}}}{h_{\text{placebo}}}$). It can be interpreted as showing that our intervention (maintenance) decreased the risk of experiencing the event (given the negative sign of the coefficient), but not too much more than than that (easily anyway). To get a real sense of how much our intervention affected the probability of relapse, we can look one output to the right `exp(coef)`. This is the exponentiated version of the hazard ratio seen to the left. Recall that the null hypothesis for this statistical test predicts that there should be no effect of the treatment (maintenance) on the hazard so the ratio $\frac{h_{\text{maintenance}}}{h_{\text{placebo}}}$ is 1 by our null hypothesis. So, $\frac{h_{\text{maintenance}}}{h_{\text{placebo}}} < 1$ implies that our treatment decreased the hazard. To see by how much we need subtract this ratio from 1 which leads to a 46% reduction in the hazard (or instantaneous rate) of relapse.
 :::
 
 ## Log-rank reloaded
@@ -190,200 +477,11 @@ The Cox model reproduces the log-rank test, then adds what it couldn't give us:
 an effect size.
 :::
 
-## Hazard ratios `r emoji::emoji('not')` survival probabilities
-
-- HR = 0.6 does **not** mean 40% fewer people relapse
-  - instead: a 40% lower **rate** at every moment in risk set
-- survival probabilities: go back to $S(t)$
-
-```{r}
-#| label: hr vs survival
-#| eval: false
-
-nd <- data.frame(group = levels(analysis$group))
-summary(survfit(cox_group, newdata = nd), times = 24)
-```
-
-::: notes
-Show the HR next to the 24-month survival in each group. Probability of
-surviving past month 24 is 79% for the placebo and 88% for the maintenance 
-group (about 9% difference).
-:::
-
-## Categorical covariates: disease stage
-
-```{r}
-#| label: cox stage
-#| eval: false
-
-# TODO: replace `stage` with the actual column name
-cox_stage <- coxph(Surv(time, status) ~ stage, data = analysis)
-summary(cox_stage)
-```
-
-- One HR per level, each relative to the **reference** level
-- TODO: interpret stage II vs I and III vs I
-
-::: notes
-TODO: Link back to the stage exercise in Part 2: the log-rank test said the stages differ; Cox says by how much, and which from which.
-:::
-
-## Continuous covariates: age
-
-```{r}
-#| label: cox age
-#| eval: false
-
-# HR per 10 years
-# I() = 'Inhibit Interpretation'
-# I(age / 10) creates a new column age/10
-# without I() R would try to 'group' age by 10 which would not make sense
-# so each per-unit (1) increase in age actually correponds to 10 years :)
-cox_age <- coxph(Surv(time, status) ~ I(age / 10), data = analysis) 
-summary(cox_age)
-```
-
-::: notes
-The model assumes each extra 10 years multiplies the hazard by the
-same amount (log-linear). Now that we've touched on the background material
-needed to understand CoxPH models let's actually start looking at (and
-interpreting) some output. First, the `coef`. This is on the scale and is 
-log($\frac{h_{\text{age} + 10}}{h_{\text{age}}}$). It can be interpreted
-as showing that our age increased the risk of 
-experiencing the event (given the positive sign of the coefficient), but not 
-too much more than than that (easily anyway). To get a real sense of how much
-our intervention affected the probability of relapse, we can look one output 
-to the right `exp(coef)`. This is the exponentiated version of the hazard 
-ratio seen to the left. Recall that the null hypothesis for this statistical
-test predicts that there should be no effect of the treatment (maintenance) 
-on the hazard so the ratio log($\frac{h_{\text{age} + 10}}{h_{\text{age}}}$)
-is 1 by our null hypothesis. So,
-$\frac{h_{\text{age} + 10}}{h_{\text{age}}} < 1$ implies that our
-age increased the hazard. To see by how much we need subtract this ratio
-from 1 which leads to a 7% increase in the hazard (or instantaneous rate) of
-relapse per 10 years increase of age. However, our p-value is highly
-insignificant at `p = 0.302`, so we cannot definitely say that age affects
-relapse time (or it at least does not do so log-linearly).
-:::
-
-## Add the biomarker covariate
-
-```{r}
-#| label: cox ph with biomarker
-#| eval: false
-
-# Note that: log_2(2x) = log_2(x) + 1 (a one-unit increase on the log2 scale)
-# This model asks how the hazard changes when the biomarker doubles:
-# HR = h(2 * biomarker) / h(biomarker)
-cox_bio <- coxph(Surv(time, status) ~ log2(biomarker), data = analysis) 
-summary(cox_bio)
-```
-
-::: notes
-The model assumes each extra 10 years multiplies the hazard by the
-same amount (log-linear). Now that we've touched on the background material
-needed to understand CoxPH models let's actually start looking at (and
-interpreting) some output. First, the `coef`. This is on the scale and is 
-log($\frac{h_{\text{biomarker} * 2}}{h_{\text{biomarker}}}$). It can be interpreted
-as showing that our age increased the risk of 
-experiencing the event (given the positive sign of the coefficient), but not 
-too much more than than that (easily anyway). To get a real sense of how much
-our intervention affected the probability of relapse, we can look one output 
-to the right `exp(coef)`. This is the exponentiated version of the hazard 
-ratio seen to the left. Recall that the null hypothesis for this statistical
-test predicts that there should be no effect of the treatment (maintenance) 
-on the hazard so the ratio 
-log($\frac{h_{\text{biomarker} * 2}}{h_{\text{biomarker}}}$)
-is 1 by our null hypothesis. So,
-$\log(\frac{h_{\text{biomarker} * 2}}{h_{\text{biomarker}}}) < 1$ implies that
-our age increased the hazard. To see by how much we need subtract this ratio
-from 1 which leads to a 7% increase in the hazard (or instantaneous rate) of
-relapse per 10 years increase of age. However, our p-value is highly
-significant, so we can definitely say that biomarker affects
-relapse time.
-:::
-
-## The multivariable model
-
-```{r}
-#| label: cox full
-#| eval: false
-
-cox_full <- coxph(Surv(time, status) ~ group + I(age / 10) + sex + stage + log2(biomarker),
-                  data = analysis)
-summary(cox_full)
-```
-
-- Each HR is **adjusted** for every other covariate in the model
-- TODO: compare the treatment HR with and without adjustment
-
-::: notes
-Now we are looking at the full multivariable model, which evaluates each
-predictor while holding all other variables constant (`n = 513`, `212` events). 
-
-* **Treatment (`groupmaintenance`):** After adjusting for age, sex, 
-disease stage, and biomarker levels, maintenance therapy still shows a strong 
-protective effect—cutting the relapse hazard by about **52%** (`HR = 0.48`,
-`p < 0.001`), which is even stronger than the 46% reduction we saw in the
-unadjusted model.
-
-* **Age (`I(age/10)`):** Each 10-year increase in age is associated with
-roughly a **9% higher hazard** (`HR = 1.09`), but this remains statistically
-non-significant (`p = 0.22`).
-* **Sex (`sexMale`):** Compared to the reference group (Female), males
-have a **32% higher hazard** of relapse (`HR = 1.32`, `p = 0.046`).
-* **Disease Stage (`stageII` & `stageIII`):** Compared to Stage I (the
-reference group), Stage II patients have a **45% higher hazard** (`HR = 1.45`,
-`p = 0.018`), while Stage III patients face more than 
-**2.6 times the hazard** (`HR = 2.61`, `p < 0.001`).
-* **Biomarker (`log2(biomarker)`):** Every **doubling** of the biomarker
-increases the relapse hazard by about **31%** (`HR = 1.31`, `p = 0.0015`).
-
-Treatment group, disease stage, and baseline biomarker levels are our
-strongest independent predictors of relapse time.
-:::
-
-## Plot survival curves
-
-```{r}
-#| label: predicted curves
-#| eval: false
-
-nd <- data.frame(group = c("placebo", "maintenance"),
-                 age = 60,
-                 sex = "Female",
-                 stage = "II",
-                 biomarker = median(analysis$biomarker))
-fit_adj <- survfit(cox_full, newdata = nd)
-plot(fit_adj, col = c("#E64B35", "#4DBBD5"), lwd = 2,
-     xlab = "Time", ylab = "Relapse-Free Survival Probability")
-legend("bottomleft", legend = c("Placebo", "Maintenance"),
-       col = c("#E64B35", "#4DBBD5"), lwd = 2, bty = "n")
-```
-
-::: notes
-These are adjusted survival curves for a specific type of patient 
-(a 60-year-old female with Stage II disease and median biomarker levels), 
-rather than a raw population average—isolating the treatment effect while
-accounting for confounding variables (e.g., disease-stage) that we are 
-interested in accounting for but not necessarily making inference on.
-:::
-
-## What we assumed
-
-- The hazard ratio is the **same at every point in follow-up**
-- Continuous covariates act **log-linearly** on the hazard
-- Censoring is **non-informative** (same as Parts 1–2)
-
 ## Summary
 
-- The **hazard** is the instantaneous risk of the event among those still at
-risk
-- Cox: $h(t \mid x) = h_0(t)\, e^{\beta x}$, with the baseline hazard left
-unspecified (semi-parametric)
+- The **hazard** is the instantaneous risk of the event among those still at risk
+- Cox: $h(t \mid x) = h_0(t)\, e^{\beta x}$, with the baseline hazard left unspecified (semi-parametric)
 - Fitted from the same risk sets as KM and the log-rank test
-- Output: **hazard ratios**, adjusted for the other covariates
-- HRs are **not** survival probabilities
 
 ## References
 
@@ -394,3 +492,7 @@ Ho, Nhan T. Introduction to Bio-Medical data analysis with R. https://bookdown.o
 Cox, D. R. (1972). Regression models and life-tables. *Journal of the Royal Statistical Society: Series B*, 34(2), 187–220.
 
 Therneau, T. M., & Grambsch, P. M. (2000). *Modeling Survival Data: Extending the Cox Model*. Springer.
+
+Rodríguez, G. (2007). Lecture Notes on Generalized Linear Models. URL: https://grodri.github.io/glms/notes/
+
+[Kernel Density Estimators](https://en.wikipedia.org/wiki/Kernel_density_estimation)

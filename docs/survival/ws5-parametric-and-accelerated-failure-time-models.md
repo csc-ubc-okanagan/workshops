@@ -1,5 +1,19 @@
 # Time-to-Event (Survival) Analysis in R (Part 5): Parametric and Accelerated Failure Time Models
 
+<button id="toggle-optional-code">Show all optional code</button>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var btn = document.getElementById('toggle-optional-code');
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    var blocks = document.querySelectorAll('details.code-nonessential');
+    var openAll = Array.prototype.some.call(blocks, function (d) { return !d.open; });
+    blocks.forEach(function (d) { d.open = openAll; });
+    btn.textContent = openAll ? 'Hide optional code' : 'Show all optional code';
+  });
+});
+</script>
+
 ``` r
 knitr::opts_chunk$set(echo = TRUE,
                       eval = TRUE,
@@ -107,20 +121,6 @@ details.code-nonessential[open] > summary {
   border-radius: 4px;
 }
 </style>
-
-<button id="toggle-optional-code">Show all optional code</button>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  var btn = document.getElementById('toggle-optional-code');
-  if (!btn) return;
-  btn.addEventListener('click', function () {
-    var blocks = document.querySelectorAll('details.code-nonessential');
-    var openAll = Array.prototype.some.call(blocks, function (d) { return !d.open; });
-    blocks.forEach(function (d) { d.open = openAll; });
-    btn.textContent = openAll ? 'Hide optional code' : 'Show all optional code';
-  });
-});
-</script>
 
 <details class="code-nonessential" markdown="1">
 

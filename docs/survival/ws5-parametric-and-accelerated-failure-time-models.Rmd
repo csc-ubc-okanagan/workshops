@@ -11,6 +11,23 @@ output:
     self_contained: true
 ---
 
+
+```{=html}
+<button id="toggle-optional-code">Show all optional code</button>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var btn = document.getElementById('toggle-optional-code');
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    var blocks = document.querySelectorAll('details.code-nonessential');
+    var openAll = Array.prototype.some.call(blocks, function (d) { return !d.open; });
+    blocks.forEach(function (d) { d.open = openAll; });
+    btn.textContent = openAll ? 'Hide optional code' : 'Show all optional code';
+  });
+});
+</script>
+```
+
 ```{r}
 #| label: load packages and setup
 #| essential: FALSE
@@ -46,6 +63,8 @@ local({
   })
 })
 ```
+
+
 
 ```{r}
 #| label: load dataset
@@ -132,21 +151,6 @@ details.code-nonessential[open] > summary {
 }
 ```
 
-```{=html}
-<button id="toggle-optional-code">Show all optional code</button>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  var btn = document.getElementById('toggle-optional-code');
-  if (!btn) return;
-  btn.addEventListener('click', function () {
-    var blocks = document.querySelectorAll('details.code-nonessential');
-    var openAll = Array.prototype.some.call(blocks, function (d) { return !d.open; });
-    blocks.forEach(function (d) { d.open = openAll; });
-    btn.textContent = openAll ? 'Hide optional code' : 'Show all optional code';
-  });
-});
-</script>
-```
 
 ```{r}
 #| label: helper to turn a survfit object into a plotting data frame

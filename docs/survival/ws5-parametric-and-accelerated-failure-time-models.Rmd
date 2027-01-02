@@ -13,6 +13,16 @@ output:
 
 
 ```{=html}
+<script>
+// load MathJax for this page, unless the site already does
+if (!window.MathJax) {
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] } };
+  var mj = document.createElement('script');
+  mj.src = 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js';
+  mj.async = true;
+  document.head.appendChild(mj);
+}
+</script>
 <button id="toggle-optional-code">Show all optional code</button>
 <script>
 document.addEventListener('DOMContentLoaded', function () {

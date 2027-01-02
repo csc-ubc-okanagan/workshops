@@ -24,6 +24,15 @@ function RawBlock(el)
   return el
 end
 
+-- Jekyll's Markdown converter (kramdown) only treats $$...$$ as math, and it
+-- mangles underscores and backslashes inside single-dollar math. So write
+-- inline math as $$...$$ too; kramdown then hands it to MathJax untouched.
+function Math(el)
+  if el.mathtype == "InlineMath" then
+    return pandoc.RawInline("markdown", "$$" .. el.text .. "$$")
+  end
+end
+
 -- Slide separators (---) become nothing instead of horizontal lines.
 function HorizontalRule()
   return {}
